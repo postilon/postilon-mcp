@@ -1,0 +1,60 @@
+{
+  "name": "@postilon/mcp",
+  "version": "0.1.0",
+  "description": "MCP server for the Postilon transactional email API: send email and read its status from Claude, Cursor and other MCP clients",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "postilon-mcp": "dist/index.js"
+  },
+  "main": "./dist/server.js",
+  "types": "./dist/server.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/server.d.ts",
+      "default": "./dist/server.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "test": "node --test",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/postilon/postilon-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/postilon/postilon-mcp/issues"
+  },
+  "homepage": "https://postilon.com/docs/mcp",
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "postilon",
+    "mcp",
+    "model-context-protocol",
+    "email",
+    "transactional-email",
+    "claude",
+    "cursor"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@postilon/node": "^1.2.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^18.19.130",
+    "typescript": "~5.9.3"
+  }
+}
