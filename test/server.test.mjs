@@ -76,7 +76,7 @@ describe("tools", () => {
 
     const res = await client.callTool({
       name: "send_email",
-      arguments: { to: ["jane@example.com"], subject: "Hi", text: "Hello", idempotency_key: "k1" },
+      arguments: { to: ["jane@example.com"], subject: "Hi", text: "Hello", stream: "receipts", idempotency_key: "k1" },
     });
 
     assert.equal(res.isError, undefined);
@@ -92,6 +92,7 @@ describe("tools", () => {
       to: ["jane@example.com"],
       subject: "Hi",
       text: "Hello",
+      stream: "receipts",
     });
   });
 
@@ -124,17 +125,17 @@ describe("tools", () => {
     const calls = mockFetch(() => json(202, { object: "batch_result", count: 2, data: [] }));
     const client = await connect({ defaultFrom: "hello@acme.com" });
     const batch = [{ to: "a@example.com", variables: { name: "A" } }, { to: "b@example.com" }];
-    await client.callTool({ name: "send_batch", arguments: { template_id: "tmpl_1", batch } });
+    await client.callTool({ name: "send_batch", arguments: { template_id: "tmpl_1", stream: "receipts", batch } });
     assert.equal(calls[0].url.pathname, "/v1/emails/batch");
-    assert.deepEqual(calls[0].body, { from: "hello@acme.com", template_id: "tmpl_1", batch });
+    assert.deepEqual(calls[0].body, { from: "hello@acme.com", template_id: "tmpl_1", stream: "receipts", batch });
   });
 
   it("lists emails 20 at a time with the given filters", async () => {
     const calls = mockFetch(() => json(200, { object: "list", data: [], count: 0, total: 0, has_more: false }));
     const client = await connect();
-    await client.callTool({ name: "list_emails", arguments: { status: "bounced", days: 7 } });
+    await client.callTool({ name: "list_emails", arguments: { status: "bounced", stream: "receipts", days: 7 } });
     await client.callTool({ name: "list_inbound", arguments: { q: "invoice", limit: 5, offset: 10 } });
-    assert.deepEqual(Object.fromEntries(calls[0].url.searchParams), { limit: "20", status: "bounced", days: "7" });
+    assert.deepEqual(Object.fromEntries(calls[0].url.searchParams), { limit: "20", status: "bounced", stream: "receipts", days: "7" });
     assert.deepEqual(Object.fromEntries(calls[1].url.searchParams), { limit: "5", q: "invoice", offset: "10" });
   });
 

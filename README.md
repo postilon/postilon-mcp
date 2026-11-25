@@ -71,10 +71,10 @@ claude mcp add postilon -e POSTILON_API_KEY=ps_test_… -e POSTILON_FROM="Acme <
 
 | Tool | Description |
 | --- | --- |
-| `send_email` | Send one email: HTML and/or text, or a template with variables; cc, bcc, reply-to, scheduling and an idempotency key. |
-| `send_batch` | Send up to 100 emails in one request, each with its own recipient and variables. |
+| `send_email` | Send one email: HTML and/or text, or a template with variables; cc, bcc, reply-to, scheduling, a sending stream and an idempotency key. |
+| `send_batch` | Send up to 100 emails in one request, each with its own recipient and variables, in one stream. |
 | `get_email` | Get an email with its status and events. |
-| `list_emails` | List emails, filtered by status, search text, source or age. |
+| `list_emails` | List emails, filtered by status, search text, source, stream or age. |
 | `cancel_email` | Cancel a queued or scheduled email. |
 | `list_domains` | List sending domains and their verification status. |
 | `get_domain` | Get a domain with its DNS records. |

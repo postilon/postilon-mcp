@@ -29,6 +29,7 @@ const emailStatuses = [
 
 const addresses = z.union([z.string(), z.array(z.string())]);
 const variables = z.record(z.string(), z.string()).describe("Values for {{ variable }} placeholders in the subject and body.");
+const stream = z.string().optional().describe("Sending stream, such as receipts. Defaults to the API key's stream, else transactional.");
 const id = (prefix: string, what: string) => z.string().describe(`The ${what} ID (${prefix}…).`);
 // Lists default to 20 here, not the API's 100: whole emails in an assistant's context add up quickly.
 const page = {
@@ -85,6 +86,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         template_id: z.string().optional().describe("Send a stored template (tmpl_…) instead of subject and body."),
         variables: variables.optional(),
         scheduled_at: z.string().optional().describe("RFC 3339 time to send at, such as 2026-11-01T09:00:00Z."),
+        stream,
         idempotency_key: z.string().optional().describe("A retry with the same key returns the first response instead of sending again."),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -120,6 +122,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
           .min(1)
           .max(100)
           .describe("One entry per email: its recipient and variables."),
+        stream,
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
@@ -145,11 +148,12 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     "list_emails",
     {
       title: "List emails",
-      description: "List sent emails, newest first, optionally filtered by status, search text, source or age.",
+      description: "List sent emails, newest first, optionally filtered by status, search text, source, stream or age.",
       inputSchema: {
         status: z.enum(emailStatuses).optional(),
         q: z.string().optional().describe("Search the subject, ID, sender and recipients."),
         source: z.enum(["api", "smtp"]).optional(),
+        stream: z.string().optional().describe("Only emails sent in this stream."),
         days: z.number().int().min(1).optional().describe("Only emails created in the last N days."),
         ...page,
       },
