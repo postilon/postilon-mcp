@@ -73,7 +73,7 @@ claude mcp add postilon -e POSTILON_API_KEY=ps_test_… -e POSTILON_FROM="Acme <
 | Tool | Description |
 | --- | --- |
 | `send_email` | Send one email: HTML and/or text, or a template with variables; cc, bcc, reply-to, scheduling, a sending stream and an idempotency key. |
-| `send_batch` | Send up to 100 emails in one request, each with its own recipient and variables, in one stream. |
+| `send_batch` | Send up to 100 emails in one request: shared content with a `batch` of recipients, each with its own variables and optional `scheduled_at`, or `emails`, each a whole email with its own sender, recipients and content (as Resend's batch send, no attachments). |
 | `get_email` | Get an email with its status and events. |
 | `list_emails` | List emails, filtered by status, search text, source, stream or age. |
 | `reschedule_email` | Move a scheduled email to another time. |

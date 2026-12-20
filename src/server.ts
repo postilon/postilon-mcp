@@ -118,11 +118,12 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     {
       title: "Send batch",
       description:
-        "Send the same email to up to 100 recipients, one email each, with per-recipient variables. All or nothing: " +
-        "if one is rejected, none is sent.",
+        "Send up to 100 emails in one request. All or nothing: if one is rejected, none is sent. Either give shared " +
+        "content (subject with html and/or text, or template_id) and a batch of recipients, one email each, or give " +
+        "emails, each a whole email with its own recipients and content, as Resend's batch send (no attachments).",
       inputSchema: {
-        from,
-        subject: z.string().optional().describe("Required unless template_id is set."),
+        from: from.describe(`${from.description} With emails, the sender of each email that has none.`),
+        subject: z.string().optional().describe("Shared content: required unless template_id is set."),
         html: z.string().optional(),
         text: z.string().optional(),
         template_id: z.string().optional(),
@@ -139,15 +140,52 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
           )
           .min(1)
           .max(100)
-          .describe("One entry per email: its recipient, variables and optional send time."),
+          .optional()
+          .describe("With shared content: one entry per email, with its recipient, variables and optional send time."),
+        emails: z
+          .array(
+            z.object({
+              from: z.string().optional(),
+              to: addresses,
+              cc: addresses.optional(),
+              bcc: addresses.optional(),
+              reply_to: z.string().optional(),
+              subject: z.string().optional().describe("Required unless template_id is set."),
+              html: z.string().optional(),
+              text: z.string().optional(),
+              template_id: z.string().optional(),
+              variables: variables.optional(),
+              scheduled_at: z.string().optional().describe("An RFC 3339 time, or a phrase such as \"in 1 hour\"."),
+              stream,
+            }),
+          )
+          .min(1)
+          .max(100)
+          .optional()
+          .describe("Instead of shared content and batch: whole emails, each with its own sender, recipients and content."),
         stream,
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    (params) => {
-      const sender = params.from ?? options.defaultFrom;
-      if (!sender) return fail(noFrom);
-      return call(() => client.emails.sendBatch({ ...params, from: sender }));
+    ({ emails, ...params }) => {
+      if (!emails) {
+        const sender = params.from ?? options.defaultFrom;
+        if (!sender) return fail(noFrom);
+        const { batch } = params;
+        if (!batch) return fail("Give batch (shared content, one email per recipient) or emails (whole emails).");
+        return call(() => client.emails.sendBatch({ ...params, batch, from: sender }));
+      }
+      const { from: defaultSender, ...shared } = params;
+      if (Object.values(shared).some((v) => v !== undefined)) {
+        return fail("With emails, give each email its own content: subject, html, text, template_id, stream and batch do not apply.");
+      }
+      if (emails.some((email) => !(email.from ?? defaultSender ?? options.defaultFrom))) return fail(noFrom);
+      const list = emails.map((email) => {
+        const replyTo = email.reply_to ?? options.defaultReplyTo;
+        return { ...email, from: email.from ?? defaultSender ?? options.defaultFrom, ...(replyTo ? { reply_to: replyTo } : {}) };
+      });
+      // @postilon/node before 1.11 types only the shared-content shape; it sends the body as given.
+      return call(() => client.emails.sendBatch(list as unknown as Parameters<Postilon["emails"]["sendBatch"]>[0]));
     },
   );
 

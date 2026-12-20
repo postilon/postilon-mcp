@@ -154,6 +154,7 @@ describe("tools", () => {
     for (const [name, args] of [
       ["send_email", { to: "jane@example.com", subject: "Hi", text: "x" }],
       ["send_batch", { subject: "Hi", text: "x", batch: [{ to: "jane@example.com" }] }],
+      ["send_batch", { emails: [{ from: "a@acme.com", to: "jane@example.com", subject: "Hi", text: "x" }, { to: "omar@example.com", subject: "Hi", text: "x" }] }],
     ]) {
       const res = await client.callTool({ name, arguments: args });
       assert.equal(res.isError, true);
@@ -169,6 +170,28 @@ describe("tools", () => {
     await client.callTool({ name: "send_batch", arguments: { template_id: "tmpl_1", stream: "receipts", batch } });
     assert.equal(calls[0].url.pathname, "/v1/emails/batch");
     assert.deepEqual(calls[0].body, { from: "hello@acme.com", template_id: "tmpl_1", stream: "receipts", batch });
+  });
+
+  it("sends a batch of whole emails, as Resend's batch send", async () => {
+    const calls = mockFetch(() => json(202, { object: "batch_result", count: 2, data: [] }));
+    const client = await connect({ defaultFrom: "hello@acme.com", defaultReplyTo: "support@acme.com" });
+    const emails = [
+      { to: ["a@example.com"], cc: "c@example.com", subject: "Receipt", html: "<p>Hi</p>" },
+      { from: "news@acme.com", to: "b@example.com", template_id: "tmpl_1", variables: { name: "B" }, scheduled_at: "in 1 hour", stream: "news" },
+    ];
+    const res = await client.callTool({ name: "send_batch", arguments: { from: "Acme <billing@acme.com>", emails } });
+    assert.equal(res.isError, undefined);
+    assert.equal(calls[0].url.pathname, "/v1/emails/batch");
+    assert.deepEqual(calls[0].body, [
+      { ...emails[0], from: "Acme <billing@acme.com>", reply_to: "support@acme.com" },
+      { ...emails[1], reply_to: "support@acme.com" },
+    ]);
+
+    for (const args of [{ emails, subject: "shared" }, { emails, batch: [{ to: "c@example.com" }] }, { subject: "Hi", text: "x" }]) {
+      const refused = await client.callTool({ name: "send_batch", arguments: args });
+      assert.equal(refused.isError, true, JSON.stringify(args));
+    }
+    assert.equal(calls.length, 1);
   });
 
   it("lists emails 20 at a time with the given filters", async () => {
