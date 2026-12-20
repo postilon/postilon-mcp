@@ -94,7 +94,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
               "template answers 422 template_not_published.",
           ),
         variables: variables.optional(),
-        scheduled_at: z.string().optional().describe("RFC 3339 time to send at, such as 2026-11-01T09:00:00Z."),
+        scheduled_at: z.string().optional().describe("When to send: an RFC 3339 time such as 2026-11-01T09:00:00Z, or a phrase such as \"in 1 hour\"."),
         stream,
         idempotency_key: z.string().optional().describe("A retry with the same key returns the first response instead of sending again."),
       },
@@ -191,7 +191,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         "scheduled (being delivered, sent or canceled).",
       inputSchema: {
         id: id("msg_", "email"),
-        scheduled_at: z.string().describe("RFC 3339 time in the future, such as 2026-11-02T09:00:00Z."),
+        scheduled_at: z.string().describe("A time in the future: RFC 3339 such as 2026-11-02T09:00:00Z, or a phrase such as \"in 2 hours\"."),
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -669,7 +669,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         "user first.",
       inputSchema: {
         id: id("bc_", "broadcast"),
-        scheduled_at: z.string().optional().describe("RFC 3339 time up to 30 days ahead; left out, it is sent now."),
+        scheduled_at: z.string().optional().describe("An RFC 3339 time, or a phrase such as \"in 1 hour\", up to 30 days ahead; left out, it is sent now."),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
