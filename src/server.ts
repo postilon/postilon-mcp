@@ -593,7 +593,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "Send broadcast",
       description:
         "Send a draft broadcast now, or schedule it with scheduled_at. This sends real email to every subscribed " +
-        "contact in its segment, with a ps_test_ key too, and cannot be undone once it goes out. Confirm with the " +
+        "contact in its segment and cannot be undone once it goes out; it needs a ps_live_ key. Confirm with the " +
         "user first.",
       inputSchema: {
         id: id("bc_", "broadcast"),
@@ -609,8 +609,8 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     {
       title: "Send broadcast test",
       description:
-        "Send a broadcast to up to 5 addresses as a test, with [Test] before the subject. This sends real email, " +
-        "with a ps_test_ key too.",
+        "Send a broadcast to up to 5 addresses as a test, with [Test] before the subject. This sends real email " +
+        "and needs a ps_live_ key.",
       inputSchema: {
         id: id("bc_", "broadcast"),
         to: z.array(z.string()).min(1).max(5).describe("1 to 5 addresses."),
@@ -682,7 +682,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "Send event",
       description:
         "Send a custom event, such as user.created, for one contact. Every active automation triggered by it starts " +
-        "a run, which can send real email to the contact, with a ps_test_ key too. Name the contact with email or " +
+        "a run, which can send real email to the contact; it needs a ps_live_ key. Name the contact with email or " +
         "contact_id, not both; an unknown address is added as a contact when an automation starts.",
       inputSchema: {
         event: z.string().describe("Event name: letters, digits, '.', ':', '-' or '_', such as user.created."),

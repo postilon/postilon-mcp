@@ -11,7 +11,7 @@ In the Postilon dashboard, open **API Keys** and create a key.
 - Start with a `ps_test_…` key: emails are accepted and reported like real ones, but nothing is delivered and no credits are used.
 - A `ps_live_…` key sends real mail from a [verified domain](https://postilon.com/docs/domains). Your assistant can then send email to anyone, so review what it sends.
 - A key with **sending access** can only use the email tools; every other tool needs **full access**.
-- Broadcasts, broadcast tests and the automations an event starts send real email even with a `ps_test_…` key, and replying from an inbox needs a `ps_live_…` key.
+- Broadcasts, automations and the Audience can send real email, so changing them (and replying from an inbox) needs a `ps_live_…` key; a `ps_test_…` key can only read them.
 
 ## Configuration
 
