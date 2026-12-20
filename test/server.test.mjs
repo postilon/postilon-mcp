@@ -46,27 +46,63 @@ describe("tools", () => {
     const client = await connect();
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map((t) => t.name).sort(), [
+      "add_contact_to_segment",
       "add_domain",
+      "cancel_broadcast",
       "cancel_email",
+      "create_broadcast",
+      "create_contact",
+      "create_segment",
       "create_template",
+      "delete_contact",
       "delete_template",
+      "get_analytics",
+      "get_automation",
+      "get_broadcast",
+      "get_contact",
       "get_domain",
       "get_email",
       "get_inbound",
+      "get_marketing_usage",
       "get_template",
+      "get_thread",
+      "get_tracking_domain",
+      "list_automation_runs",
+      "list_automations",
+      "list_broadcasts",
+      "list_contacts",
       "list_domains",
       "list_emails",
+      "list_events",
       "list_inbound",
+      "list_inboxes",
+      "list_segments",
       "list_templates",
+      "list_threads",
+      "list_topics",
+      "remove_contact_from_segment",
+      "reply_to_thread_email",
       "send_batch",
+      "send_broadcast",
+      "send_broadcast_test",
       "send_email",
+      "send_event",
+      "set_tracking_domain",
+      "update_broadcast",
+      "update_contact",
       "update_template",
+      "update_thread",
       "verify_domain",
     ]);
     const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
     assert.equal(byName.get_email.annotations.readOnlyHint, true);
     assert.equal(byName.delete_template.annotations.destructiveHint, true);
+    assert.equal(byName.delete_contact.annotations.destructiveHint, true);
     assert.deepEqual(byName.send_email.inputSchema.required, ["to"]);
+    for (const name of ["send_broadcast", "send_broadcast_test", "send_event", "reply_to_thread_email"]) {
+      assert.equal(byName[name].annotations.openWorldHint, true, name);
+      assert.match(byName[name].description, /real email/, name);
+    }
   });
 
   it("sends an email with the default sender and reply-to, and an Idempotency-Key", async () => {
@@ -166,6 +202,105 @@ describe("tools", () => {
     );
     assert.deepEqual(calls[4].body, { domain_name: "acme.com" });
     assert.deepEqual(calls[10].body, { html_template: "<p>Hi</p>" });
+  });
+
+  it("maps the Audience, broadcast, automation, inbox, tracking and analytics tools to their endpoints", async () => {
+    const calls = mockFetch(() => json(200, {}));
+    const client = await connect();
+    const cases = [
+      ["get_tracking_domain", { id: "dom_1" }, "GET", "/v1/domains/dom_1/tracking"],
+      ["set_tracking_domain", { id: "dom_1", subdomain: "links" }, "PUT", "/v1/domains/dom_1/tracking"],
+      ["get_analytics", { days: 7, domain: "acme.com" }, "GET", "/v1/analytics"],
+      ["list_contacts", { segment_id: "seg_1" }, "GET", "/v1/contacts"],
+      ["get_contact", { contact: "jane@example.com" }, "GET", "/v1/contacts/jane%40example.com"],
+      ["create_contact", { email: "jane@example.com", properties: { plan: "pro" }, segments: [{ id: "seg_1" }] }, "POST", "/v1/contacts"],
+      ["update_contact", { contact: "con_1", first_name: "Jane", properties: { plan: null } }, "PATCH", "/v1/contacts/con_1"],
+      ["delete_contact", { contact: "con_1" }, "DELETE", "/v1/contacts/con_1"],
+      ["add_contact_to_segment", { contact: "con_1", segment_id: "seg_1" }, "POST", "/v1/contacts/con_1/segments/seg_1"],
+      ["remove_contact_from_segment", { contact: "con_1", segment_id: "seg_1" }, "DELETE", "/v1/contacts/con_1/segments/seg_1"],
+      ["list_segments", {}, "GET", "/v1/segments"],
+      ["create_segment", { name: "Customers" }, "POST", "/v1/segments"],
+      ["list_topics", {}, "GET", "/v1/topics"],
+      ["get_marketing_usage", {}, "GET", "/v1/marketing/usage"],
+      ["list_broadcasts", {}, "GET", "/v1/broadcasts"],
+      ["get_broadcast", { id: "bc_1" }, "GET", "/v1/broadcasts/bc_1"],
+      ["create_broadcast", { name: "News", segment_id: "seg_1" }, "POST", "/v1/broadcasts"],
+      ["update_broadcast", { id: "bc_1", subject: "Hi" }, "PATCH", "/v1/broadcasts/bc_1"],
+      ["send_broadcast", { id: "bc_1", scheduled_at: "2026-12-24T09:00:00Z" }, "POST", "/v1/broadcasts/bc_1/send"],
+      ["send_broadcast_test", { id: "bc_1", to: ["me@acme.com"] }, "POST", "/v1/broadcasts/bc_1/test"],
+      ["cancel_broadcast", { id: "bc_1" }, "POST", "/v1/broadcasts/bc_1/cancel"],
+      ["list_automations", { status: "active" }, "GET", "/v1/automations"],
+      ["get_automation", { id: "aut_1" }, "GET", "/v1/automations/aut_1"],
+      ["list_automation_runs", { id: "aut_1", status: ["running", "failed"] }, "GET", "/v1/automations/aut_1/runs"],
+      ["list_events", {}, "GET", "/v1/events"],
+      ["list_inboxes", {}, "GET", "/v1/inboxes"],
+      ["list_threads", { inbox: "ibx_1", folders: ["inbox", "archive"], read: false }, "GET", "/v1/inboxes/ibx_1/threads"],
+      ["update_thread", { inbox: "ibx_1", thread_id: "thr_1", folder: "archive" }, "PATCH", "/v1/inboxes/ibx_1/threads/thr_1"],
+    ];
+    for (const [name, args] of cases) {
+      const res = await client.callTool({ name, arguments: args });
+      assert.equal(res.isError, undefined, name);
+    }
+    assert.deepEqual(
+      calls.map((c) => [c.method, c.url.pathname]),
+      cases.map(([, , method, path]) => [method, path]),
+    );
+    const at = (name) => calls[cases.findIndex(([n]) => n === name)];
+    assert.deepEqual(at("set_tracking_domain").body, { subdomain: "links" });
+    assert.deepEqual(Object.fromEntries(at("get_analytics").url.searchParams), { days: "7", domain: "acme.com" });
+    assert.deepEqual(Object.fromEntries(at("list_contacts").url.searchParams), { limit: "20", segment_id: "seg_1" });
+    assert.deepEqual(at("update_contact").body, { first_name: "Jane", properties: { plan: null } });
+    assert.deepEqual(at("send_broadcast").body, { scheduled_at: "2026-12-24T09:00:00Z" });
+    assert.deepEqual(at("send_broadcast_test").body, { to: ["me@acme.com"] });
+    assert.deepEqual(Object.fromEntries(at("list_automation_runs").url.searchParams), { limit: "20", status: "running,failed" });
+    assert.deepEqual(Object.fromEntries(at("list_threads").url.searchParams), { limit: "20", folders: "inbox,archive", read: "false" });
+    assert.deepEqual(at("update_thread").body, { folder: "archive" });
+  });
+
+  it("sends an event with an Idempotency-Key, and refuses one without exactly one contact", async () => {
+    const calls = mockFetch(() => json(202, { object: "event", event: "user.created", runs_started: 1 }));
+    const client = await connect();
+    for (const args of [{ event: "user.created" }, { event: "user.created", email: "jane@example.com", contact_id: "con_1" }]) {
+      const res = await client.callTool({ name: "send_event", arguments: args });
+      assert.equal(res.isError, true);
+    }
+    assert.equal(calls.length, 0);
+
+    const res = await client.callTool({
+      name: "send_event",
+      arguments: { event: "user.created", email: "jane@example.com", payload: { plan: "pro" }, idempotency_key: "signup-1" },
+    });
+    assert.equal(res.isError, undefined);
+    assert.equal(calls[0].url.pathname, "/v1/events/send");
+    assert.equal(calls[0].headers.get("Idempotency-Key"), "signup-1");
+    assert.deepEqual(calls[0].body, { event: "user.created", email: "jane@example.com", payload: { plan: "pro" } });
+  });
+
+  it("gets a thread with its emails", async () => {
+    const thread = { object: "inbox_thread", id: "thr_1", subject: "Help" };
+    const emails = [{ id: "inb_1", direction: "inbound" }];
+    const calls = mockFetch((call) => json(200, call.url.pathname.endsWith("/emails") ? { object: "list", data: emails } : thread));
+    const client = await connect();
+    const res = await client.callTool({ name: "get_thread", arguments: { inbox: "support@reply.acme.com", thread_id: "thr_1" } });
+    assert.equal(res.isError, undefined);
+    assert.deepEqual(JSON.parse(res.content[0].text), { ...thread, emails });
+    assert.deepEqual(calls.map((c) => c.url.pathname).sort(), [
+      "/v1/inboxes/support%40reply.acme.com/threads/thr_1",
+      "/v1/inboxes/support%40reply.acme.com/threads/thr_1/emails",
+    ]);
+  });
+
+  it("replies to a thread email with an Idempotency-Key", async () => {
+    const calls = mockFetch(() => json(202, { id: "msg_2", thread_id: "thr_1" }));
+    const client = await connect();
+    await client.callTool({
+      name: "reply_to_thread_email",
+      arguments: { inbox: "ibx_1", thread_id: "thr_1", email_id: "inb_1", text: "On it.", reply_all: true, idempotency_key: "r1" },
+    });
+    assert.equal(calls[0].method, "POST");
+    assert.equal(calls[0].url.pathname, "/v1/inboxes/ibx_1/threads/thr_1/emails/inb_1/reply");
+    assert.equal(calls[0].headers.get("Idempotency-Key"), "r1");
+    assert.deepEqual(calls[0].body, { text: "On it.", reply_all: true });
   });
 
   it("answers an API error as a tool error with its status and code", async () => {

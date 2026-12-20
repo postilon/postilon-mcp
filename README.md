@@ -1,6 +1,6 @@
 # @postilon/mcp
 
-[Model Context Protocol](https://modelcontextprotocol.io) server for the [Postilon](https://postilon.com) transactional email API. It lets AI assistants such as Claude Desktop, Claude Code and Cursor send email, follow its delivery, read inbound email and manage templates and domains in your Postilon workspace.
+[Model Context Protocol](https://modelcontextprotocol.io) server for the [Postilon](https://postilon.com) transactional email API. It lets AI assistants such as Claude Desktop, Claude Code and Cursor send email, follow its delivery, read inbound email, manage templates and domains, and work with your Audience, broadcasts, automations and inboxes in your Postilon workspace.
 
 Full documentation: [postilon.com/docs/mcp](https://postilon.com/docs/mcp). Needs Node.js 18 or later.
 
@@ -10,7 +10,8 @@ In the Postilon dashboard, open **API Keys** and create a key.
 
 - Start with a `ps_test_…` key: emails are accepted and reported like real ones, but nothing is delivered and no credits are used.
 - A `ps_live_…` key sends real mail from a [verified domain](https://postilon.com/docs/domains). Your assistant can then send email to anyone, so review what it sends.
-- A key with **sending access** can only use the email tools; the domain, inbound and template tools need **full access**.
+- A key with **sending access** can only use the email tools; every other tool needs **full access**.
+- Broadcasts, broadcast tests and the automations an event starts send real email even with a `ps_test_…` key, and replying from an inbox needs a `ps_live_…` key.
 
 ## Configuration
 
@@ -87,6 +88,37 @@ claude mcp add postilon -e POSTILON_API_KEY=ps_test_… -e POSTILON_FROM="Acme <
 | `create_template` | Create a template with `{{ variable }}` placeholders. |
 | `update_template` | Change a template. |
 | `delete_template` | Delete a template. |
+| `get_tracking_domain` | Get a domain's tracking subdomain and the CNAME it needs. |
+| `set_tracking_domain` | Give a domain a tracking subdomain, such as `links.acme.com`. |
+| `get_analytics` | Count emails per day with totals, rates and a breakdown per sender domain. |
+| `list_contacts` | List contacts, searched or limited to one segment. |
+| `get_contact` | Get a contact by ID or address. |
+| `create_contact` | Add a contact, with properties, segments and topic subscriptions. |
+| `update_contact` | Change a contact; properties are merged. |
+| `delete_contact` | Delete a contact. |
+| `add_contact_to_segment` | Add a contact to a segment. |
+| `remove_contact_from_segment` | Remove a contact from a segment. |
+| `list_segments` | List segments with their contact counts. |
+| `create_segment` | Create a segment. |
+| `list_topics` | List the topics contacts can subscribe to. |
+| `get_marketing_usage` | Get Audience and broadcast usage against the plan. |
+| `list_broadcasts` | List broadcasts and their status. |
+| `get_broadcast` | Get a broadcast with its content, stats and `status_reason`. |
+| `create_broadcast` | Save a broadcast as a draft. |
+| `update_broadcast` | Change a draft broadcast. |
+| `send_broadcast` | Send a broadcast to its segment now, or schedule it. Sends real email. |
+| `send_broadcast_test` | Send a broadcast to up to 5 addresses as a test. Sends real email. |
+| `cancel_broadcast` | Cancel a scheduled broadcast, or the unsent emails of a sent one. |
+| `list_automations` | List automations and their status. |
+| `get_automation` | Get an automation with its trigger, steps and stats. |
+| `list_automation_runs` | List an automation's runs, filtered by status. |
+| `send_event` | Send a custom event for a contact, with an idempotency key; it starts the automations it triggers, which can send real email. |
+| `list_events` | List custom events and how many were received. |
+| `list_inboxes` | List inboxes with their unread counts. |
+| `list_threads` | List an inbox's threads, by folder, label, read state or search text. |
+| `get_thread` | Get a thread with its messages. |
+| `reply_to_thread_email` | Reply to a message in a thread. Sends real email. |
+| `update_thread` | Mark a thread read or unread, or move it to another folder. |
 
 Lists return 20 items unless the assistant asks for more. Every tool answers with the API's JSON response, or with the API's error (`403 domain_not_verified: …`) so the assistant can explain or fix it.
 
@@ -99,6 +131,10 @@ Lists return 20 items unless the assistant asks for more. Every tool answers wit
 > Create a welcome template with a first_name variable, then send it to these three addresses.
 
 > Add the domain mail.acme.com and tell me which DNS records to create.
+
+> Draft a broadcast for the Customers segment announcing our new pricing, and send me a test first.
+
+> Which unread threads in support@reply.acme.com are about refunds?
 
 ## Use it in your own server
 

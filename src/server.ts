@@ -307,5 +307,510 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     ({ id }) => call(() => client.templates.delete(id)),
   );
 
+  // Domain tracking
+
+  server.registerTool(
+    "get_tracking_domain",
+    {
+      title: "Get tracking domain",
+      description:
+        "Get a domain's tracking subdomain (such as links.acme.com) with its status and the CNAME record it needs. " +
+        "hostname is null when the domain has none; its emails then track opens and clicks on track.postilon.com.",
+      inputSchema: { id: id("dom_", "domain") },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ id }) => call(() => client.domains.getTracking(id)),
+  );
+
+  server.registerTool(
+    "set_tracking_domain",
+    {
+      title: "Set tracking domain",
+      description:
+        "Give a domain a tracking subdomain for its open pixel and click redirects, replacing any it has. The response " +
+        "lists the CNAME record to create; it becomes active once the record is visible.",
+      inputSchema: {
+        id: id("dom_", "domain"),
+        subdomain: z.string().describe("One label, such as links for links.acme.com."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    ({ id, ...params }) => call(() => client.domains.setTracking(id, params)),
+  );
+
+  // Analytics
+
+  server.registerTool(
+    "get_analytics",
+    {
+      title: "Get analytics",
+      description:
+        "Count the workspace's emails per day (sent, delivered, opened, clicked, bounced, complained) with totals, " +
+        "rates in percent, a breakdown per sender domain and bounce types.",
+      inputSchema: {
+        days: z.number().int().min(1).max(366).optional().describe("The last N days (default 30). Ignored with from and to."),
+        from: z.string().optional().describe("First day, YYYY-MM-DD, with to."),
+        to: z.string().optional().describe("Last day, YYYY-MM-DD, with from."),
+        tz: z.string().optional().describe("IANA time zone for the days, such as Asia/Jakarta (default UTC)."),
+        status: z.enum(emailStatuses).optional(),
+        source: z.enum(["api", "smtp"]).optional(),
+        stream: z.string().optional().describe("Only emails sent in this stream."),
+        domain: z.string().optional().describe("Only emails from this sender domain, such as acme.com."),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    (params) => call(() => client.analytics.get(params)),
+  );
+
+  // Audience
+
+  const contact = z.string().describe("The contact's ID (con_…) or email address.");
+  const propertyValue = z.union([z.string(), z.number(), z.boolean()]);
+  const contactFields = {
+    first_name: z.string().optional(),
+    last_name: z.string().optional(),
+    unsubscribed: z.boolean().optional().describe("True stops every broadcast to the contact."),
+    topics: z
+      .array(z.object({ id: z.string().describe("Topic ID (top_…)."), subscription: z.enum(["opt_in", "opt_out"]) }))
+      .optional()
+      .describe("Topic subscriptions to set."),
+  };
+
+  server.registerTool(
+    "list_contacts",
+    {
+      title: "List contacts",
+      description: "List the Audience's contacts, newest first, optionally searched or limited to one segment.",
+      inputSchema: {
+        q: z.string().optional().describe("Search the address and names."),
+        segment_id: z.string().optional().describe("Only contacts in this segment (seg_…)."),
+        ...page,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ limit = 20, ...params }) => call(() => client.contacts.list({ limit, ...params })),
+  );
+
+  server.registerTool(
+    "get_contact",
+    {
+      title: "Get contact",
+      description: "Get one contact with their names, properties and whether they unsubscribed.",
+      inputSchema: { contact },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ contact }) => call(() => client.contacts.get(contact)),
+  );
+
+  server.registerTool(
+    "create_contact",
+    {
+      title: "Create contact",
+      description: "Add a contact to the Audience, optionally into segments and with topic subscriptions.",
+      inputSchema: {
+        email: z.string(),
+        ...contactFields,
+        properties: z
+          .record(z.string(), propertyValue)
+          .optional()
+          .describe("Values for contact properties already defined in the workspace, by key."),
+        segments: z
+          .array(z.object({ id: z.string().describe("Segment ID (seg_…).") }))
+          .optional()
+          .describe("Segments to add the contact to."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    (params) => call(() => client.contacts.create(params)),
+  );
+
+  server.registerTool(
+    "update_contact",
+    {
+      title: "Update contact",
+      description:
+        "Change a contact. Fields left out keep their value; properties are merged, and a null value removes one. " +
+        "The email address cannot change.",
+      inputSchema: {
+        contact,
+        ...contactFields,
+        properties: z.record(z.string(), propertyValue.nullable()).optional(),
+        segments: z
+          .array(z.object({ id: z.string().describe("Segment ID (seg_…).") }))
+          .optional()
+          .describe("Segments to add the contact to; it stays in the others."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    ({ contact, ...params }) => call(() => client.contacts.update(contact, params)),
+  );
+
+  server.registerTool(
+    "delete_contact",
+    {
+      title: "Delete contact",
+      description: "Delete a contact for good, with their segment memberships and topic subscriptions.",
+      inputSchema: { contact },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    ({ contact }) => call(() => client.contacts.delete(contact)),
+  );
+
+  server.registerTool(
+    "add_contact_to_segment",
+    {
+      title: "Add contact to segment",
+      description: "Add a contact to a segment.",
+      inputSchema: { contact, segment_id: id("seg_", "segment") },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    ({ contact, segment_id }) => call(() => client.contacts.addToSegment(contact, segment_id)),
+  );
+
+  server.registerTool(
+    "remove_contact_from_segment",
+    {
+      title: "Remove contact from segment",
+      description: "Remove a contact from a segment. The contact itself stays.",
+      inputSchema: { contact, segment_id: id("seg_", "segment") },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    ({ contact, segment_id }) => call(() => client.contacts.removeFromSegment(contact, segment_id)),
+  );
+
+  server.registerTool(
+    "list_segments",
+    {
+      title: "List segments",
+      description: "List the Audience's segments with how many contacts each has. Broadcasts are sent to a segment.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    () => call(() => client.segments.list()),
+  );
+
+  server.registerTool(
+    "create_segment",
+    {
+      title: "Create segment",
+      description: "Create an empty segment. Add contacts with add_contact_to_segment or create_contact.",
+      inputSchema: { name: z.string().describe("1 to 100 characters.") },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    (params) => call(() => client.segments.create(params)),
+  );
+
+  server.registerTool(
+    "list_topics",
+    {
+      title: "List topics",
+      description:
+        "List the topics contacts can subscribe to on their preference page, with each one's default subscription " +
+        "and visibility. A broadcast with a topic_id goes only to contacts subscribed to it.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    () => call(() => client.topics.list()),
+  );
+
+  server.registerTool(
+    "get_marketing_usage",
+    {
+      title: "Get marketing usage",
+      description:
+        "Get the workspace's Audience and broadcast usage against its plan: contacts, segments, broadcast and " +
+        "automation emails this month, whether a card is on file and whether broadcasts can be sent at all.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    () => call(() => client.marketing.usage()),
+  );
+
+  // Broadcasts
+
+  const broadcastFields = {
+    name: z.string().optional().describe("For the workspace only; recipients never see it."),
+    from: z.string().optional().describe('Sender on a verified domain, such as "Acme <news@acme.com>".'),
+    reply_to: z.string().optional(),
+    subject: z.string().optional().describe('May use placeholders such as {{ contact.first_name | "there" }}.'),
+    preview_text: z.string().optional().describe("The line inboxes show after the subject."),
+    segment_id: z.string().optional().describe("The segment it goes to (seg_…). Required to send."),
+    topic_id: z.string().optional().describe("Only contacts subscribed to this topic (top_…) get it."),
+    html: z.string().optional().describe("Must link to {{ unsubscribe_url }} before it can be sent."),
+    text: z.string().optional(),
+  };
+
+  server.registerTool(
+    "list_broadcasts",
+    {
+      title: "List broadcasts",
+      description: "List broadcasts (marketing emails to a segment), newest first, with their status. Content is left out.",
+      inputSchema: { ...page },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ limit = 20, offset }) => call(() => client.broadcasts.list({ limit, offset })),
+  );
+
+  server.registerTool(
+    "get_broadcast",
+    {
+      title: "Get broadcast",
+      description:
+        "Get one broadcast with its content, status and, once sent, its stats. A scheduled broadcast that went back " +
+        "to draft unsent has a status_reason: card_required, contacts_over_limit or marketing_limit_reached.",
+      inputSchema: { id: id("bc_", "broadcast") },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ id }) => call(() => client.broadcasts.get(id)),
+  );
+
+  server.registerTool(
+    "create_broadcast",
+    {
+      title: "Create broadcast",
+      description:
+        "Save a broadcast as a draft. It sends nothing: check it with send_broadcast_test, then send it with send_broadcast.",
+      inputSchema: broadcastFields,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    (params) => call(() => client.broadcasts.create(params)),
+  );
+
+  server.registerTool(
+    "update_broadcast",
+    {
+      title: "Update broadcast",
+      description: "Change a draft broadcast. Fields left out keep their current value.",
+      inputSchema: { id: id("bc_", "broadcast"), ...broadcastFields },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    ({ id, ...params }) => call(() => client.broadcasts.update(id, params)),
+  );
+
+  server.registerTool(
+    "send_broadcast",
+    {
+      title: "Send broadcast",
+      description:
+        "Send a draft broadcast now, or schedule it with scheduled_at. This sends real email to every subscribed " +
+        "contact in its segment, with a ps_test_ key too, and cannot be undone once it goes out. Confirm with the " +
+        "user first.",
+      inputSchema: {
+        id: id("bc_", "broadcast"),
+        scheduled_at: z.string().optional().describe("RFC 3339 time up to 30 days ahead; left out, it is sent now."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    ({ id, ...params }) => call(() => client.broadcasts.send(id, params)),
+  );
+
+  server.registerTool(
+    "send_broadcast_test",
+    {
+      title: "Send broadcast test",
+      description:
+        "Send a broadcast to up to 5 addresses as a test, with [Test] before the subject. This sends real email, " +
+        "with a ps_test_ key too.",
+      inputSchema: {
+        id: id("bc_", "broadcast"),
+        to: z.array(z.string()).min(1).max(5).describe("1 to 5 addresses."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    ({ id, ...params }) => call(() => client.broadcasts.test(id, params)),
+  );
+
+  server.registerTool(
+    "cancel_broadcast",
+    {
+      title: "Cancel broadcast",
+      description:
+        "Cancel a scheduled broadcast, or stop the emails of a sent one that have not gone out yet. Emails already " +
+        "sent cannot be recalled.",
+      inputSchema: { id: id("bc_", "broadcast") },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    ({ id }) => call(() => client.broadcasts.cancel(id)),
+  );
+
+  // Automations and events
+
+  const runStatuses = ["running", "completed", "failed", "cancelled", "skipped", "quota_exceeded"] as const;
+
+  server.registerTool(
+    "list_automations",
+    {
+      title: "List automations",
+      description: "List automations (emails sent to a contact after an event, segment or property trigger) with their status.",
+      inputSchema: { status: z.enum(["draft", "active", "paused"]).optional(), ...page },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ limit = 20, ...params }) => call(() => client.automations.list({ limit, ...params })),
+  );
+
+  server.registerTool(
+    "get_automation",
+    {
+      title: "Get automation",
+      description: "Get one automation with its trigger, its steps in full and its run stats.",
+      inputSchema: { id: id("aut_", "automation") },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ id }) => call(() => client.automations.get(id)),
+  );
+
+  server.registerTool(
+    "list_automation_runs",
+    {
+      title: "List automation runs",
+      description:
+        "List an automation's runs, newest first: each contact it started for, its status and reason, the step it is " +
+        "at and the steps it went through with the emails they sent.",
+      inputSchema: {
+        id: id("aut_", "automation"),
+        status: z.array(z.enum(runStatuses)).optional().describe("Only runs with one of these statuses."),
+        ...page,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ id, limit = 20, ...params }) => call(() => client.automations.listRuns(id, { limit, ...params })),
+  );
+
+  server.registerTool(
+    "send_event",
+    {
+      title: "Send event",
+      description:
+        "Send a custom event, such as user.created, for one contact. Every active automation triggered by it starts " +
+        "a run, which can send real email to the contact, with a ps_test_ key too. Name the contact with email or " +
+        "contact_id, not both; an unknown address is added as a contact when an automation starts.",
+      inputSchema: {
+        event: z.string().describe("Event name: letters, digits, '.', ':', '-' or '_', such as user.created."),
+        email: z.string().optional().describe("The contact's address."),
+        contact_id: z.string().optional().describe("The contact's ID (con_…)."),
+        payload: z.record(z.string(), z.unknown()).optional().describe("Event data, available to the automation's steps."),
+        idempotency_key: z
+          .string()
+          .optional()
+          .describe("For 24 hours, the same key for the same event and contact starts no more runs."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    ({ idempotency_key, email, contact_id, ...params }) => {
+      if (!email === !contact_id) return fail("Name the contact with either email or contact_id.");
+      const who = email ? { email } : { contact_id: contact_id! };
+      return call(() => client.events.send({ ...params, ...who }, { idempotencyKey: idempotency_key }));
+    },
+  );
+
+  server.registerTool(
+    "list_events",
+    {
+      title: "List events",
+      description: "List the workspace's custom event names with their schema and how many were received in the last 30 days.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    () => call(() => client.events.list()),
+  );
+
+  // Inboxes
+
+  const inbox = z.string().describe("The inbox's ID (ibx_…) or address.");
+  const threadId = id("thr_", "thread");
+
+  server.registerTool(
+    "list_inboxes",
+    {
+      title: "List inboxes",
+      description: "List the workspace's inboxes (addresses on inbound domains that receive and reply to email) with unread counts.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    () => call(() => client.inboxes.list()),
+  );
+
+  server.registerTool(
+    "list_threads",
+    {
+      title: "List threads",
+      description: "List an inbox's threads, most recently active first, with a snippet of the latest message.",
+      inputSchema: {
+        inbox,
+        folders: z
+          .array(z.enum(["inbox", "sent", "archive", "spam", "trash"]))
+          .optional()
+          .describe("Default inbox, or inbox, archive and sent with labels."),
+        labels: z.array(z.string()).optional().describe("Label IDs (lbl_…); a thread with any of them matches."),
+        read: z.boolean().optional(),
+        q: z.string().optional().describe("Search text."),
+        ...page,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ inbox, limit = 20, ...params }) => call(() => client.inboxes.listThreads(inbox, { limit, ...params })),
+  );
+
+  server.registerTool(
+    "get_thread",
+    {
+      title: "Get thread",
+      description:
+        "Get a thread with its messages, oldest first, and their content. Received ones have inb_ IDs, sent ones msg_.",
+      inputSchema: { inbox, thread_id: threadId },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ inbox, thread_id }) =>
+      call(async () => {
+        const [thread, emails] = await Promise.all([
+          client.inboxes.getThread(inbox, thread_id),
+          client.inboxes.listThreadEmails(inbox, thread_id),
+        ]);
+        return { ...thread, emails: emails.data };
+      }),
+  );
+
+  server.registerTool(
+    "reply_to_thread_email",
+    {
+      title: "Reply to thread email",
+      description:
+        "Reply to one message of a thread from the inbox. This sends real email and needs a ps_live_ key. It goes to " +
+        "the message's Reply-To or sender; the subject defaults to Re: and the thread's.",
+      inputSchema: {
+        inbox,
+        thread_id: threadId,
+        email_id: z.string().describe("The message to reply to (inb_… or msg_…)."),
+        html: z.string().optional(),
+        text: z.string().optional(),
+        subject: z.string().optional(),
+        cc: addresses.optional(),
+        bcc: addresses.optional(),
+        reply_all: z.boolean().optional().describe("Also copy the message's other recipients."),
+        idempotency_key: z.string().optional().describe("A retry with the same key returns the first response instead of sending again."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    ({ inbox, thread_id, email_id, idempotency_key, ...params }) =>
+      call(() => client.inboxes.reply(inbox, thread_id, email_id, params, { idempotencyKey: idempotency_key })),
+  );
+
+  server.registerTool(
+    "update_thread",
+    {
+      title: "Update thread",
+      description:
+        "Mark a thread read or unread, or move it to another folder. Threads in trash are deleted for good after 30 days.",
+      inputSchema: {
+        inbox,
+        thread_id: threadId,
+        read: z.boolean().optional(),
+        folder: z.enum(["inbox", "archive", "spam", "trash"]).optional(),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    ({ inbox, thread_id, ...params }) => call(() => client.inboxes.updateThread(inbox, thread_id, params)),
+  );
+
   return server;
 }
