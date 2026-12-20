@@ -31,6 +31,7 @@ const addresses = z.union([z.string(), z.array(z.string())]);
 const variables = z
   .record(z.string(), z.union([z.string(), z.number()]))
   .describe("Values for {{ variable }} placeholders in the subject and body, as strings or numbers.");
+const replyTo = z.string().optional().describe('Where replies go: one address, or up to 10 separated by commas, such as "help@acme.com, Ops <ops@acme.com>".');
 const stream = z.string().optional().describe("Sending stream, such as receipts. Defaults to the API key's stream, else transactional.");
 const id = (prefix: string, what: string) => z.string().describe(`The ${what} ID (${prefix}…).`);
 // Lists default to 20 here, not the API's 100: whole emails in an assistant's context add up quickly.
@@ -81,7 +82,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         to: addresses.describe("Recipient address, or a list of them."),
         cc: addresses.optional(),
         bcc: addresses.optional(),
-        reply_to: z.string().optional(),
+        reply_to: replyTo,
         subject: z.string().optional().describe("Required unless template_id is set."),
         html: z.string().optional(),
         text: z.string().optional(),
@@ -149,7 +150,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
               to: addresses,
               cc: addresses.optional(),
               bcc: addresses.optional(),
-              reply_to: z.string().optional(),
+              reply_to: replyTo,
               subject: z.string().optional().describe("Required unless template_id is set."),
               html: z.string().optional(),
               text: z.string().optional(),
@@ -182,10 +183,9 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       if (emails.some((email) => !(email.from ?? defaultSender ?? options.defaultFrom))) return fail(noFrom);
       const list = emails.map((email) => {
         const replyTo = email.reply_to ?? options.defaultReplyTo;
-        return { ...email, from: email.from ?? defaultSender ?? options.defaultFrom, ...(replyTo ? { reply_to: replyTo } : {}) };
+        return { ...email, from: (email.from ?? defaultSender ?? options.defaultFrom)!, ...(replyTo ? { reply_to: replyTo } : {}) }; // checked above
       });
-      // @postilon/node before 1.11 types only the shared-content shape; it sends the body as given.
-      return call(() => client.emails.sendBatch(list as unknown as Parameters<Postilon["emails"]["sendBatch"]>[0]));
+      return call(() => client.emails.sendBatch(list));
     },
   );
 

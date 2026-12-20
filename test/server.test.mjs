@@ -148,6 +148,13 @@ describe("tools", () => {
     assert.equal(calls[0].body.reply_to, "billing@acme.com");
   });
 
+  it("passes several reply_to addresses as one comma-separated string", async () => {
+    const calls = mockFetch(() => json(202, { id: "msg_1" }));
+    const client = await connect({ defaultFrom: "hello@acme.com" });
+    await client.callTool({ name: "send_email", arguments: { reply_to: "a@acme.com, Ops <ops@acme.com>", to: "jane@example.com", subject: "Hi", text: "x" } });
+    assert.equal(calls[0].body.reply_to, "a@acme.com, Ops <ops@acme.com>");
+  });
+
   it("refuses to send without a sender, before calling the API", async () => {
     const calls = mockFetch();
     const client = await connect();
