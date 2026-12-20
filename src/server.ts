@@ -94,7 +94,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
               "template answers 422 template_not_published.",
           ),
         variables: variables.optional(),
-        scheduled_at: z.string().optional().describe("When to send: an RFC 3339 time such as 2026-11-01T09:00:00Z, or a phrase such as \"in 1 hour\"."),
+        scheduled_at: z.string().optional().describe("When to send: an RFC 3339 time such as 2026-11-01T09:00:00Z, or a phrase such as \"in 1 hour\" or \"tomorrow at 9am\"."),
         stream,
         idempotency_key: z.string().optional().describe("A retry with the same key returns the first response instead of sending again."),
       },
@@ -127,10 +127,19 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         text: z.string().optional(),
         template_id: z.string().optional(),
         batch: z
-          .array(z.object({ to: z.string(), variables: variables.optional() }))
+          .array(
+            z.object({
+              to: z.string(),
+              variables: variables.optional(),
+              scheduled_at: z
+                .string()
+                .optional()
+                .describe("When to send this email: an RFC 3339 time, or a phrase such as \"in 1 hour\" or \"tomorrow at 9am\"."),
+            }),
+          )
           .min(1)
           .max(100)
-          .describe("One entry per email: its recipient and variables."),
+          .describe("One entry per email: its recipient, variables and optional send time."),
         stream,
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },

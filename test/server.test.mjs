@@ -165,7 +165,7 @@ describe("tools", () => {
   it("sends a batch", async () => {
     const calls = mockFetch(() => json(202, { object: "batch_result", count: 2, data: [] }));
     const client = await connect({ defaultFrom: "hello@acme.com" });
-    const batch = [{ to: "a@example.com", variables: { name: "A", total: 19.9 } }, { to: "b@example.com" }];
+    const batch = [{ to: "a@example.com", variables: { name: "A", total: 19.9 } }, { to: "b@example.com", scheduled_at: "tomorrow at 9am" }];
     await client.callTool({ name: "send_batch", arguments: { template_id: "tmpl_1", stream: "receipts", batch } });
     assert.equal(calls[0].url.pathname, "/v1/emails/batch");
     assert.deepEqual(calls[0].body, { from: "hello@acme.com", template_id: "tmpl_1", stream: "receipts", batch });
