@@ -652,7 +652,12 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     "get_automation",
     {
       title: "Get automation",
-      description: "Get one automation with its trigger, its steps in full and its run stats.",
+      description:
+        "Get one automation with its trigger, its steps in full and its run stats. Step types: send_email, delay, " +
+        "condition, add_to_segment (config.segment_id) and contact_update (config: first_name, last_name, " +
+        "unsubscribed, properties; a null property is removed). A condition with branches goes on in " +
+        "branches.condition_met when its rules match and branches.condition_not_met when not, each a nested list of " +
+        "steps; one without branches ends the run when not met.",
       inputSchema: { id: id("aut_", "automation") },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -665,7 +670,9 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "List automation runs",
       description:
         "List an automation's runs, newest first: each contact it started for, its status and reason, the step it is " +
-        "at and the steps it went through with the emails they sent.",
+        "at and the steps it went through: the email_id a send_email step sent, the branch a condition took " +
+        "(condition_met or condition_not_met), the segment_id an add_to_segment step added the contact to and the " +
+        "changes a contact_update step made.",
       inputSchema: {
         id: id("aut_", "automation"),
         status: z.array(z.enum(runStatuses)).optional().describe("Only runs with one of these statuses."),
@@ -674,6 +681,25 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     ({ id, limit = 20, ...params }) => call(() => client.automations.listRuns(id, { limit, ...params })),
+  );
+
+  server.registerTool(
+    "send_automation_step_test",
+    {
+      title: "Send automation step test",
+      description:
+        "Send one send_email step of an automation, in any branch, to up to 5 addresses as a test, with [Test] " +
+        "before the subject. payload is a sample event for its {{ event.<field> }} placeholders. This sends real " +
+        "email and needs a ps_live_ key. Confirm with the user first.",
+      inputSchema: {
+        id: id("aut_", "automation"),
+        step_key: z.string().describe("The step's key, as get_automation shows it."),
+        to: z.array(z.string()).min(1).max(5).describe("1 to 5 addresses."),
+        payload: z.record(z.string(), z.unknown()).optional().describe("A sample event for the {{ event.<field> }} placeholders."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    ({ id, step_key, ...params }) => call(() => client.automations.testStep(id, step_key, params)),
   );
 
   server.registerTool(

@@ -110,8 +110,9 @@ claude mcp add postilon -e POSTILON_API_KEY=ps_test_… -e POSTILON_FROM="Acme <
 | `send_broadcast_test` | Send a broadcast to up to 5 addresses as a test. Sends real email. |
 | `cancel_broadcast` | Cancel a scheduled broadcast, or the unsent emails of a sent one. |
 | `list_automations` | List automations and their status. |
-| `get_automation` | Get an automation with its trigger, steps and stats. |
-| `list_automation_runs` | List an automation's runs, filtered by status. |
+| `get_automation` | Get an automation with its trigger, steps (branches included) and stats. |
+| `list_automation_runs` | List an automation's runs, filtered by status, with the steps each went through and the branch it took. |
+| `send_automation_step_test` | Send an automation's email step to up to 5 addresses as a test, with an optional sample event payload. Sends real email. |
 | `send_event` | Send a custom event for a contact, with an idempotency key; it starts the automations it triggers, which can send real email. |
 | `list_events` | List custom events and how many were received. |
 | `list_inboxes` | List inboxes with their unread counts. |

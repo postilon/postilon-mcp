@@ -82,6 +82,7 @@ describe("tools", () => {
       "list_topics",
       "remove_contact_from_segment",
       "reply_to_thread_email",
+      "send_automation_step_test",
       "send_batch",
       "send_broadcast",
       "send_broadcast_test",
@@ -99,7 +100,7 @@ describe("tools", () => {
     assert.equal(byName.delete_template.annotations.destructiveHint, true);
     assert.equal(byName.delete_contact.annotations.destructiveHint, true);
     assert.deepEqual(byName.send_email.inputSchema.required, ["to"]);
-    for (const name of ["send_broadcast", "send_broadcast_test", "send_event", "reply_to_thread_email"]) {
+    for (const name of ["send_broadcast", "send_broadcast_test", "send_automation_step_test", "send_event", "reply_to_thread_email"]) {
       assert.equal(byName[name].annotations.openWorldHint, true, name);
       assert.match(byName[name].description, /real email/, name);
     }
@@ -232,6 +233,7 @@ describe("tools", () => {
       ["list_automations", { status: "active" }, "GET", "/v1/automations"],
       ["get_automation", { id: "aut_1" }, "GET", "/v1/automations/aut_1"],
       ["list_automation_runs", { id: "aut_1", status: ["running", "failed"] }, "GET", "/v1/automations/aut_1/runs"],
+      ["send_automation_step_test", { id: "aut_1", step_key: "upgrade", to: ["me@acme.com"], payload: { plan: "free" } }, "POST", "/v1/automations/aut_1/steps/upgrade/test"],
       ["list_events", {}, "GET", "/v1/events"],
       ["list_inboxes", {}, "GET", "/v1/inboxes"],
       ["list_threads", { inbox: "ibx_1", folders: ["inbox", "archive"], read: false }, "GET", "/v1/inboxes/ibx_1/threads"],
@@ -253,6 +255,7 @@ describe("tools", () => {
     assert.deepEqual(at("send_broadcast").body, { scheduled_at: "2026-12-24T09:00:00Z" });
     assert.deepEqual(at("send_broadcast_test").body, { to: ["me@acme.com"] });
     assert.deepEqual(Object.fromEntries(at("list_automation_runs").url.searchParams), { limit: "20", status: "running,failed" });
+    assert.deepEqual(at("send_automation_step_test").body, { to: ["me@acme.com"], payload: { plan: "free" } });
     assert.deepEqual(Object.fromEntries(at("list_threads").url.searchParams), { limit: "20", folders: "inbox,archive", read: "false" });
     assert.deepEqual(at("update_thread").body, { folder: "archive" });
   });
