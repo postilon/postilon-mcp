@@ -654,10 +654,17 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "Get automation",
       description:
         "Get one automation with its trigger, its steps in full and its run stats. Step types: send_email, delay, " +
-        "condition, add_to_segment (config.segment_id) and contact_update (config: first_name, last_name, " +
-        "unsubscribed, properties; a null property is removed). A condition with branches goes on in " +
+        "condition, wait_for_event (config: event_name, timeout such as \"3 days\", at most and by default 30 days, and " +
+        "filter_rule, a condition on the event that arrives; the run waits until the contact receives the event or " +
+        "the timeout passes, then goes on), add_to_segment (config.segment_id), contact_update (config: first_name, " +
+        "last_name, unsubscribed, properties; a null property is removed, and a value {\"var\": \"event.<field>\"} or " +
+        "{\"var\": \"contact.<field>\"} is read when the step runs), topic_update (config: topic_id, subscription " +
+        "opt_in or opt_out), skip_repeats (config: skip \"for\" with a duration such as \"7 days\", or \"always\"; " +
+        "ends the run as skipped when the contact already went through the step) and contact_delete (config {}; " +
+        "deletes the contact and ends the run). A condition with branches goes on in " +
         "branches.condition_met when its rules match and branches.condition_not_met when not, each a nested list of " +
-        "steps; one without branches ends the run when not met.",
+        "steps; one without branches ends the run when not met. Condition fields include event.<field>, " +
+        "contact.<field>, and after a wait_for_event step wait_events.<event_name>[.<field>].",
       inputSchema: { id: id("aut_", "automation") },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -669,10 +676,13 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     {
       title: "List automation runs",
       description:
-        "List an automation's runs, newest first: each contact it started for, its status and reason, the step it is " +
-        "at and the steps it went through: the email_id a send_email step sent, the branch a condition took " +
-        "(condition_met or condition_not_met), the segment_id an add_to_segment step added the contact to and the " +
-        "changes a contact_update step made.",
+        "List an automation's runs, newest first: each contact it started for, its status and reason (such as " +
+        "skipped with skip_repeats), the step it is at and the steps it went through: the email_id a send_email step " +
+        "sent, the branch a condition took (condition_met or condition_not_met), the segment_id an add_to_segment step " +
+        "added the contact to, the changes a contact_update step made, the topic_id and subscription a topic_update " +
+        "step set, and for a wait_for_event step the event_name and the time it waits until (status waiting), then " +
+        "the reason received or timed_out. wait_events holds the payloads of the events received, by name. A " +
+        "retried run has retried_run_id, and the run that retries it retry_of.",
       inputSchema: {
         id: id("aut_", "automation"),
         status: z.array(z.enum(runStatuses)).optional().describe("Only runs with one of these statuses."),
@@ -681,6 +691,22 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     ({ id, limit = 20, ...params }) => call(() => client.automations.listRuns(id, { limit, ...params })),
+  );
+
+  server.registerTool(
+    "retry_automation_run",
+    {
+      title: "Retry automation run",
+      description:
+        "Retry a failed or quota_exceeded run without sending the event again; the automation must be active. A " +
+        "failed run starts again from the trigger as a new run (retry_of), once, within 30 days of failing, and only " +
+        "if it sent no email; a quota_exceeded run goes on at once (402 card_required or 429 " +
+        "marketing_limit_reached while what held it is there). Returns the run that goes on. The run can send real " +
+        "email to the contact, and change or delete the contact; it needs a ps_live_ key. Confirm with the user first.",
+      inputSchema: { id: id("aut_", "automation"), run_id: id("run_", "run") },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    ({ id, run_id }) => call(() => client.automations.retryRun(id, run_id)),
   );
 
   server.registerTool(
