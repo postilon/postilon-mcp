@@ -76,6 +76,7 @@ claude mcp add postilon -e POSTILON_API_KEY=ps_test_… -e POSTILON_FROM="Acme <
 | `send_batch` | Send up to 100 emails in one request, each with its own recipient and variables, in one stream. |
 | `get_email` | Get an email with its status and events. |
 | `list_emails` | List emails, filtered by status, search text, source, stream or age. |
+| `reschedule_email` | Move a scheduled email to another time. |
 | `cancel_email` | Cancel a queued or scheduled email. |
 | `list_domains` | List sending domains and their verification status. |
 | `get_domain` | Get a domain with its DNS records. |
@@ -83,10 +84,12 @@ claude mcp add postilon -e POSTILON_API_KEY=ps_test_… -e POSTILON_FROM="Acme <
 | `verify_domain` | Check a domain's DNS records now. |
 | `list_inbound` | List received email. |
 | `get_inbound` | Get a received email with its headers and authentication results. |
-| `list_templates` | List templates. |
-| `get_template` | Get a template. |
-| `create_template` | Create a template with `{{ variable }}` placeholders. |
-| `update_template` | Change a template. |
+| `list_templates` | List templates, with their status (draft or published). |
+| `get_template` | Get a template's draft, and whether it differs from the published version. |
+| `create_template` | Create a draft template with `{{ variable }}` placeholders and typed variables (string or number, with a fallback). |
+| `update_template` | Change a template's draft. |
+| `publish_template` | Publish a template's draft; emails sent with the template use the published version. |
+| `duplicate_template` | Copy a template into a new draft. |
 | `delete_template` | Delete a template. |
 | `get_tracking_domain` | Get a domain's tracking subdomain and the CNAME it needs. |
 | `set_tracking_domain` | Give a domain a tracking subdomain, such as `links.acme.com`. |

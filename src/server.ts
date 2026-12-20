@@ -28,7 +28,9 @@ const emailStatuses = [
 ] as const;
 
 const addresses = z.union([z.string(), z.array(z.string())]);
-const variables = z.record(z.string(), z.string()).describe("Values for {{ variable }} placeholders in the subject and body.");
+const variables = z
+  .record(z.string(), z.union([z.string(), z.number()]))
+  .describe("Values for {{ variable }} placeholders in the subject and body, as strings or numbers.");
 const stream = z.string().optional().describe("Sending stream, such as receipts. Defaults to the API key's stream, else transactional.");
 const id = (prefix: string, what: string) => z.string().describe(`The ${what} ID (${prefix}…).`);
 // Lists default to 20 here, not the API's 100: whole emails in an assistant's context add up quickly.
@@ -83,7 +85,14 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         subject: z.string().optional().describe("Required unless template_id is set."),
         html: z.string().optional(),
         text: z.string().optional(),
-        template_id: z.string().optional().describe("Send a stored template (tmpl_…) instead of subject and body."),
+        template_id: z
+          .string()
+          .optional()
+          .describe(
+            "Send a stored template (tmpl_…), in its published version, instead of subject and body. Give a value for each " +
+              "of its variables that has no fallback_value (else 422 missing_template_variable); a never published " +
+              "template answers 422 template_not_published.",
+          ),
         variables: variables.optional(),
         scheduled_at: z.string().optional().describe("RFC 3339 time to send at, such as 2026-11-01T09:00:00Z."),
         stream,
@@ -173,6 +182,22 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     ({ id }) => call(() => client.emails.cancel(id)),
   );
 
+  server.registerTool(
+    "reschedule_email",
+    {
+      title: "Reschedule email",
+      description:
+        "Move a scheduled email to another time in the future. Fails with cannot_reschedule once it is no longer " +
+        "scheduled (being delivered, sent or canceled).",
+      inputSchema: {
+        id: id("msg_", "email"),
+        scheduled_at: z.string().describe("RFC 3339 time in the future, such as 2026-11-02T09:00:00Z."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    ({ id, ...params }) => call(() => client.emails.update(id, params)),
+  );
+
   // Domains
 
   server.registerTool(
@@ -249,14 +274,30 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     subject_template: z.string().optional().describe("Subject, with {{ variable }} placeholders."),
     html_template: z.string().optional(),
     text_template: z.string().optional(),
-    variables: z.array(z.string()).optional().describe("The variable names it uses, for reference."),
+    variables: z
+      .array(
+        z.union([
+          z.string(),
+          z.object({
+            key: z.string().describe("Letters, digits and underscores, as in {{ order_id }}."),
+            type: z.enum(["string", "number"]).optional().describe("Default string."),
+            fallback_value: z.union([z.string(), z.number(), z.null()]).optional().describe("Of the variable's type; used when a send leaves it out."),
+          }),
+        ]),
+      )
+      .max(50)
+      .optional()
+      .describe(
+        "The variables it declares; a plain name is a string variable without a fallback. A send must give each one " +
+          "without a fallback_value. Replaces the list on update ([] clears it).",
+      ),
   };
 
   server.registerTool(
     "list_templates",
     {
       title: "List templates",
-      description: "List stored email templates.",
+      description: "List stored email templates, with their status (draft or published) and has_unpublished_versions.",
       inputSchema: { ...page },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -267,7 +308,10 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     "get_template",
     {
       title: "Get template",
-      description: "Get one template with its subject, HTML and text.",
+      description:
+        "Get one template with its subject, HTML, text and variables. These are its draft; emails are sent with the " +
+        "version last published. status is draft until first published, and has_unpublished_versions says whether the " +
+        "draft differs from the published version.",
       inputSchema: { id: id("tmpl_", "template") },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -278,7 +322,9 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     "create_template",
     {
       title: "Create template",
-      description: "Create a template to send with send_email's template_id. Placeholders are written {{ name }}.",
+      description:
+        "Create a draft template to send with send_email's template_id once published with publish_template. " +
+        "Placeholders are written {{ name }}.",
       inputSchema: { name: z.string(), ...templateFields },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
@@ -289,11 +335,37 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     "update_template",
     {
       title: "Update template",
-      description: "Change a template. Fields left out keep their current value.",
+      description:
+        "Change a template's draft. Fields left out keep their current value. Emails keep using the published version " +
+        "until publish_template.",
       inputSchema: { id: id("tmpl_", "template"), name: z.string().optional(), ...templateFields },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     ({ id, ...params }) => call(() => client.templates.update(id, params)),
+  );
+
+  server.registerTool(
+    "publish_template",
+    {
+      title: "Publish template",
+      description:
+        "Publish a template's draft: every email sent with the template from then on uses it, in place of the version " +
+        "published before. Confirm with the user first.",
+      inputSchema: { id: id("tmpl_", "template") },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    ({ id }) => call(() => client.templates.publish(id)),
+  );
+
+  server.registerTool(
+    "duplicate_template",
+    {
+      title: "Duplicate template",
+      description: "Copy a template's draft into a new draft template named \"<name> (copy)\".",
+      inputSchema: { id: id("tmpl_", "template") },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    ({ id }) => call(() => client.templates.duplicate(id)),
   );
 
   server.registerTool(
@@ -635,7 +707,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
 
   // Automations and events
 
-  const runStatuses = ["running", "completed", "failed", "cancelled", "skipped", "quota_exceeded"] as const;
+  const runStatuses = ["running", "completed", "failed", "canceled", "skipped", "quota_exceeded"] as const;
 
   server.registerTool(
     "list_automations",
@@ -677,7 +749,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "List automation runs",
       description:
         "List an automation's runs, newest first: each contact it started for, its status and reason (such as " +
-        "skipped with skip_repeats), the step it is at and the steps it went through: the email_id a send_email step " +
+        "skipped with skip_repeats, or failed with internal_error after errors on Postilon's side), the step it is at and the steps it went through: the email_id a send_email step " +
         "sent, the branch a condition took (condition_met or condition_not_met), the segment_id an add_to_segment step " +
         "added the contact to, the changes a contact_update step made, the topic_id and subscription a topic_update " +
         "step set, and for a wait_for_event step the event_name and the time it waits until (status waiting), then " +

@@ -56,6 +56,7 @@ describe("tools", () => {
       "create_template",
       "delete_contact",
       "delete_template",
+      "duplicate_template",
       "get_analytics",
       "get_automation",
       "get_broadcast",
@@ -80,8 +81,10 @@ describe("tools", () => {
       "list_templates",
       "list_threads",
       "list_topics",
+      "publish_template",
       "remove_contact_from_segment",
       "reply_to_thread_email",
+      "reschedule_email",
       "retry_automation_run",
       "send_automation_step_test",
       "send_batch",
@@ -162,7 +165,7 @@ describe("tools", () => {
   it("sends a batch", async () => {
     const calls = mockFetch(() => json(202, { object: "batch_result", count: 2, data: [] }));
     const client = await connect({ defaultFrom: "hello@acme.com" });
-    const batch = [{ to: "a@example.com", variables: { name: "A" } }, { to: "b@example.com" }];
+    const batch = [{ to: "a@example.com", variables: { name: "A", total: 19.9 } }, { to: "b@example.com" }];
     await client.callTool({ name: "send_batch", arguments: { template_id: "tmpl_1", stream: "receipts", batch } });
     assert.equal(calls[0].url.pathname, "/v1/emails/batch");
     assert.deepEqual(calls[0].body, { from: "hello@acme.com", template_id: "tmpl_1", stream: "receipts", batch });
@@ -193,6 +196,10 @@ describe("tools", () => {
       ["create_template", { name: "Welcome", subject_template: "Hi {{ name }}" }, "POST", "/v1/templates"],
       ["update_template", { id: "tmpl_1", html_template: "<p>Hi</p>" }, "PATCH", "/v1/templates/tmpl_1"],
       ["delete_template", { id: "tmpl_1" }, "DELETE", "/v1/templates/tmpl_1"],
+      ["reschedule_email", { id: "msg_1", scheduled_at: "2026-11-02T09:00:00Z" }, "PATCH", "/v1/emails/msg_1"],
+      ["publish_template", { id: "tmpl_1" }, "POST", "/v1/templates/tmpl_1/publish"],
+      ["duplicate_template", { id: "tmpl_1" }, "POST", "/v1/templates/tmpl_1/duplicate"],
+      ["update_template", { id: "tmpl_1", variables: ["name", { key: "total", type: "number", fallback_value: 0 }] }, "PATCH", "/v1/templates/tmpl_1"],
     ];
     for (const [name, args] of cases) {
       const res = await client.callTool({ name, arguments: args });
@@ -204,6 +211,9 @@ describe("tools", () => {
     );
     assert.deepEqual(calls[4].body, { domain_name: "acme.com" });
     assert.deepEqual(calls[10].body, { html_template: "<p>Hi</p>" });
+    assert.deepEqual(calls[12].body, { scheduled_at: "2026-11-02T09:00:00Z" });
+    assert.equal(calls[13].body, undefined);
+    assert.deepEqual(calls[15].body, { variables: ["name", { key: "total", type: "number", fallback_value: 0 }] });
   });
 
   it("maps the Audience, broadcast, automation, inbox, tracking and analytics tools to their endpoints", async () => {
@@ -233,7 +243,7 @@ describe("tools", () => {
       ["cancel_broadcast", { id: "bc_1" }, "POST", "/v1/broadcasts/bc_1/cancel"],
       ["list_automations", { status: "active" }, "GET", "/v1/automations"],
       ["get_automation", { id: "aut_1" }, "GET", "/v1/automations/aut_1"],
-      ["list_automation_runs", { id: "aut_1", status: ["running", "failed"] }, "GET", "/v1/automations/aut_1/runs"],
+      ["list_automation_runs", { id: "aut_1", status: ["running", "canceled"] }, "GET", "/v1/automations/aut_1/runs"],
       ["send_automation_step_test", { id: "aut_1", step_key: "upgrade", to: ["me@acme.com"], payload: { plan: "free" } }, "POST", "/v1/automations/aut_1/steps/upgrade/test"],
       ["retry_automation_run", { id: "aut_1", run_id: "run_1" }, "POST", "/v1/automations/aut_1/runs/run_1/retry"],
       ["list_events", {}, "GET", "/v1/events"],
@@ -256,7 +266,7 @@ describe("tools", () => {
     assert.deepEqual(at("update_contact").body, { first_name: "Jane", properties: { plan: null } });
     assert.deepEqual(at("send_broadcast").body, { scheduled_at: "2026-12-24T09:00:00Z" });
     assert.deepEqual(at("send_broadcast_test").body, { to: ["me@acme.com"] });
-    assert.deepEqual(Object.fromEntries(at("list_automation_runs").url.searchParams), { limit: "20", status: "running,failed" });
+    assert.deepEqual(Object.fromEntries(at("list_automation_runs").url.searchParams), { limit: "20", status: "running,canceled" });
     assert.deepEqual(at("send_automation_step_test").body, { to: ["me@acme.com"], payload: { plan: "free" } });
     assert.equal(at("retry_automation_run").body, undefined);
     assert.deepEqual(Object.fromEntries(at("list_threads").url.searchParams), { limit: "20", folders: "inbox,archive", read: "false" });

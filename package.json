@@ -1,6 +1,6 @@
 {
   "name": "@postilon/mcp",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "MCP server for the Postilon transactional email API: send email and read its status from Claude, Cursor and other MCP clients",
   "license": "MIT",
   "type": "module",
@@ -50,7 +50,7 @@
   ],
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@postilon/node": "^1.8.0",
+    "@postilon/node": "^1.9.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
