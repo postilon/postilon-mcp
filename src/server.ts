@@ -34,6 +34,7 @@ const variables = z
 const replyTo = z.string().optional().describe('Where replies go: one address, or up to 10 separated by commas, such as "help@acme.com, Ops <ops@acme.com>".');
 const stream = z.string().optional().describe("Sending stream, such as receipts. Defaults to the API key's stream, else transactional.");
 const id = (prefix: string, what: string) => z.string().describe(`The ${what} ID (${prefix}…).`);
+const templateId = z.string().describe("The template ID (tmpl_…) or its alias.");
 // Lists default to 20 here, not the API's 100: whole emails in an assistant's context add up quickly.
 const page = {
   limit: z.number().int().min(1).max(1000).optional().describe("Items per page (default 20, at most 1000)."),
@@ -90,7 +91,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
           .string()
           .optional()
           .describe(
-            "Send a stored template (tmpl_…), in its published version, instead of subject and body. Give a value for each " +
+            "Send a stored template (its ID, tmpl_…, or its alias), in its published version, instead of subject and body. Give a value for each " +
               "of its variables that has no fallback_value (else 422 missing_template_variable); a never published " +
               "template answers 422 template_not_published.",
           ),
@@ -318,6 +319,13 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
   // Templates
 
   const templateFields = {
+    alias: z
+      .string()
+      .optional()
+      .describe(
+        "An alias to use instead of the ID wherever a template ID goes, such as reset-password: 1 to 64 lowercase " +
+          'letters, digits, hyphens and underscores, unique in the workspace. On update, "" removes it.',
+      ),
     subject_template: z.string().optional().describe("Subject, with {{ variable }} placeholders."),
     html_template: z.string().optional(),
     text_template: z.string().optional(),
@@ -359,7 +367,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         "Get one template with its subject, HTML, text and variables. These are its draft; emails are sent with the " +
         "version last published. status is draft until first published, and has_unpublished_versions says whether the " +
         "draft differs from the published version.",
-      inputSchema: { id: id("tmpl_", "template") },
+      inputSchema: { id: templateId },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     ({ id }) => call(() => client.templates.get(id)),
@@ -385,7 +393,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       description:
         "Change a template's draft. Fields left out keep their current value. Emails keep using the published version " +
         "until publish_template.",
-      inputSchema: { id: id("tmpl_", "template"), name: z.string().optional(), ...templateFields },
+      inputSchema: { id: templateId, name: z.string().optional(), ...templateFields },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     ({ id, ...params }) => call(() => client.templates.update(id, params)),
@@ -398,7 +406,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       description:
         "Publish a template's draft: every email sent with the template from then on uses it, in place of the version " +
         "published before. Confirm with the user first.",
-      inputSchema: { id: id("tmpl_", "template") },
+      inputSchema: { id: templateId },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     ({ id }) => call(() => client.templates.publish(id)),
@@ -409,7 +417,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     {
       title: "Duplicate template",
       description: "Copy a template's draft into a new draft template named \"<name> (copy)\".",
-      inputSchema: { id: id("tmpl_", "template") },
+      inputSchema: { id: templateId },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     ({ id }) => call(() => client.templates.duplicate(id)),
@@ -420,7 +428,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     {
       title: "Delete template",
       description: "Delete a template. Emails that use its ID can no longer be sent.",
-      inputSchema: { id: id("tmpl_", "template") },
+      inputSchema: { id: templateId },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     ({ id }) => call(() => client.templates.delete(id)),

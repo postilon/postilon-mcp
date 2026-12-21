@@ -230,6 +230,8 @@ describe("tools", () => {
       ["publish_template", { id: "tmpl_1" }, "POST", "/v1/templates/tmpl_1/publish"],
       ["duplicate_template", { id: "tmpl_1" }, "POST", "/v1/templates/tmpl_1/duplicate"],
       ["update_template", { id: "tmpl_1", variables: ["name", { key: "total", type: "number", fallback_value: 0 }] }, "PATCH", "/v1/templates/tmpl_1"],
+      ["create_template", { name: "Reset", alias: "reset-password" }, "POST", "/v1/templates"],
+      ["update_template", { id: "reset-password", alias: "" }, "PATCH", "/v1/templates/reset-password"],
     ];
     for (const [name, args] of cases) {
       const res = await client.callTool({ name, arguments: args });
@@ -244,6 +246,8 @@ describe("tools", () => {
     assert.deepEqual(calls[12].body, { scheduled_at: "2026-11-02T09:00:00Z" });
     assert.equal(calls[13].body, undefined);
     assert.deepEqual(calls[15].body, { variables: ["name", { key: "total", type: "number", fallback_value: 0 }] });
+    assert.deepEqual(calls[16].body, { name: "Reset", alias: "reset-password" });
+    assert.deepEqual(calls[17].body, { alias: "" });
   });
 
   it("maps the Audience, broadcast, automation, inbox, tracking and analytics tools to their endpoints", async () => {

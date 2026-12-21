@@ -86,11 +86,13 @@ claude mcp add postilon -e POSTILON_API_KEY=ps_test_… -e POSTILON_FROM="Acme <
 | `get_inbound` | Get a received email with its headers and authentication results. |
 | `list_templates` | List templates, with their status (draft or published). |
 | `get_template` | Get a template's draft, and whether it differs from the published version. |
-| `create_template` | Create a draft template with `{{ variable }}` placeholders and typed variables (string or number, with a fallback). |
-| `update_template` | Change a template's draft. |
+| `create_template` | Create a draft template with `{{ variable }}` placeholders, typed variables (string or number, with a fallback) and an optional alias. |
+| `update_template` | Change a template's draft or its alias. |
 | `publish_template` | Publish a template's draft; emails sent with the template use the published version. |
 | `duplicate_template` | Copy a template into a new draft. |
 | `delete_template` | Delete a template. |
+
+The template tools and `send_email`'s `template_id` take a template's ID or its alias.
 | `get_tracking_domain` | Get a domain's tracking subdomain and the CNAME it needs. |
 | `set_tracking_domain` | Give a domain a tracking subdomain, such as `links.acme.com`. |
 | `get_analytics` | Count emails per day with totals, rates and a breakdown per sender domain. |
