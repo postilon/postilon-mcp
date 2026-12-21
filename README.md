@@ -80,7 +80,7 @@ claude mcp add postilon -e POSTILON_API_KEY=ps_test_… -e POSTILON_FROM="Acme <
 | `cancel_email` | Cancel a queued or scheduled email. |
 | `list_domains` | List sending domains and their verification status. |
 | `get_domain` | Get a domain with its DNS records. |
-| `add_domain` | Add a sending domain. |
+| `add_domain` | Add a sending domain, optionally with its return path subdomain (`custom_return_path`). |
 | `verify_domain` | Check a domain's DNS records now. |
 | `list_inbound` | List received email. |
 | `get_inbound` | Get a received email with its headers and authentication results. |

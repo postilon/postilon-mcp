@@ -218,7 +218,7 @@ describe("tools", () => {
       ["cancel_email", { id: "msg_1" }, "POST", "/v1/emails/msg_1/cancel"],
       ["list_domains", {}, "GET", "/v1/domains"],
       ["get_domain", { id: "dom_1" }, "GET", "/v1/domains/dom_1"],
-      ["add_domain", { domain_name: "acme.com" }, "POST", "/v1/domains"],
+      ["add_domain", { domain_name: "acme.com", custom_return_path: "send" }, "POST", "/v1/domains"],
       ["verify_domain", { id: "dom_1" }, "POST", "/v1/domains/dom_1/verify"],
       ["get_inbound", { id: "inb_1" }, "GET", "/v1/inbound/inb_1"],
       ["list_templates", {}, "GET", "/v1/templates"],
@@ -241,7 +241,7 @@ describe("tools", () => {
       calls.map((c) => [c.method, c.url.pathname]),
       cases.map(([, , method, path]) => [method, path]),
     );
-    assert.deepEqual(calls[4].body, { domain_name: "acme.com" });
+    assert.deepEqual(calls[4].body, { domain_name: "acme.com", custom_return_path: "send" });
     assert.deepEqual(calls[10].body, { html_template: "<p>Hi</p>" });
     assert.deepEqual(calls[12].body, { scheduled_at: "2026-11-02T09:00:00Z" });
     assert.equal(calls[13].body, undefined);

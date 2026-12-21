@@ -275,7 +275,16 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     {
       title: "Add domain",
       description: "Add a sending domain. The response lists the DNS records to create before calling verify_domain.",
-      inputSchema: { domain_name: z.string().describe("Such as acme.com or mail.acme.com.") },
+      inputSchema: {
+        domain_name: z.string().describe("Such as acme.com or mail.acme.com."),
+        custom_return_path: z
+          .string()
+          .optional()
+          .describe(
+            "The return path's subdomain, one label such as send (send.acme.com). Defaults to bounces; it cannot be " +
+              "changed once the domain is added.",
+          ),
+      },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     (params) => call(() => client.domains.create(params)),
