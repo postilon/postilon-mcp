@@ -131,7 +131,10 @@ describe("tools", () => {
       "verify_domain",
     ]);
     const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
-    for (const { name, annotations } of tools) {
+    for (const { name, title, description, annotations } of tools) {
+      assert.ok(title, `${name} title`);
+      assert.equal(annotations.title, title, name);
+      assert.doesNotMatch(description, /the user|confirm with/i, name);
       for (const hint of ["readOnlyHint", "destructiveHint", "openWorldHint"]) assert.equal(typeof annotations[hint], "boolean", `${name} ${hint}`);
     }
     assert.equal(byName.get_email.annotations.readOnlyHint, true);
