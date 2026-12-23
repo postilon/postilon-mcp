@@ -173,7 +173,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       description:
         "Send up to 1,000 emails in one request. All or nothing: if one is rejected, none is sent. Either give shared " +
         "content (subject with html and/or text, or template_id) and a batch of recipients, one email each, or give " +
-        "emails, each a whole email with its own recipients and content, as Resend's batch send (no attachments).",
+        "emails, each a whole email with its own recipients and content (no attachments).",
       inputSchema: {
         from: from.describe(`${from.description} With emails, the sender of each email that has none.`),
         subject: z.string().optional().describe("Shared content: required unless template_id is set."),
@@ -677,7 +677,9 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     "create_contact",
     {
       title: "Create contact",
-      description: "Add a contact to the Audience, optionally into segments and with topic subscriptions.",
+      description:
+        "Add a contact to the Audience, optionally into segments and with topic subscriptions. Every active automation " +
+        "triggered by one of the segments starts a run, which can send real email to the contact.",
       inputSchema: {
         email: z.string(),
         ...contactFields,
@@ -690,7 +692,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
           .optional()
           .describe("Segments to add the contact to."),
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     (params) => call(() => client.contacts.create(params)),
   );
@@ -701,7 +703,8 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "Update contact",
       description:
         "Change a contact. Fields left out keep their value; properties are merged, and a null value removes one. " +
-        "The email address cannot change.",
+        "The email address cannot change. Every active automation triggered by a changed property or a segment the contact " +
+        "is added to starts a run, which can send real email to them.",
       inputSchema: {
         contact,
         ...contactFields,
@@ -711,7 +714,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
           .optional()
           .describe("Segments to add the contact to; it stays in the others."),
       },
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     },
     ({ contact, ...params }) => call(() => client.contacts.update(contact, params)),
   );
@@ -745,9 +748,11 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     "add_contact_to_segment",
     {
       title: "Add contact to segment",
-      description: "Add a contact to a segment.",
+      description:
+        "Add a contact to a segment. Every active automation triggered by the segment starts a run, which can send real " +
+        "email to the contact.",
       inputSchema: { contact, segment_id: id("seg_", "segment") },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     },
     ({ contact, segment_id }) => call(() => client.contacts.addToSegment(contact, segment_id)),
   );

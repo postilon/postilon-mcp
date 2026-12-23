@@ -139,7 +139,7 @@ describe("tools", () => {
     assert.equal(byName.delete_contact.annotations.destructiveHint, true);
     assert.deepEqual(byName.send_email.inputSchema.required, ["to"]);
     for (const name of ["send_email", "send_batch"]) assert.equal(byName[name].annotations.destructiveHint, true, name);
-    for (const name of ["send_broadcast", "send_broadcast_test", "send_automation_step_test", "retry_automation_run", "send_event", "reply_to_thread_email", "send_inbox_email", "forward_thread_email", "send_draft", "activate_automation"]) {
+    for (const name of ["send_broadcast", "send_broadcast_test", "send_automation_step_test", "retry_automation_run", "send_event", "reply_to_thread_email", "send_inbox_email", "forward_thread_email", "send_draft", "activate_automation", "create_contact", "update_contact", "add_contact_to_segment"]) {
       assert.equal(byName[name].annotations.openWorldHint, true, name);
       assert.equal(byName[name].annotations.destructiveHint, true, name);
       assert.match(byName[name].description, /real email/, name);
