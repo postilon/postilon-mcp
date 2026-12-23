@@ -74,7 +74,8 @@ claude mcp add postilon -e POSTILON_API_KEY=ps_test_… -e POSTILON_FROM="Acme <
 
 | Tool | Description |
 | --- | --- |
-| `send_email` | Send one email: HTML and/or text, or a template with variables; cc, bcc, reply-to, scheduling, a sending stream and an idempotency key. |
+| `send_email` | Send one email: HTML and/or text, or a template with variables; cc, bcc, reply-to, scheduling, expiry, a template language, a topic, a throttle, a digest, a sending stream and an idempotency key. |
+| `check_email` | Check an email's content for broken links and what hurts delivery, before sending it. |
 | `send_batch` | Send up to 100 emails in one request: shared content with a `batch` of recipients, each with its own variables and optional `scheduled_at`, or `emails`, each a whole email with its own sender, recipients and content (as Resend's batch send, no attachments). |
 | `get_email` | Get an email with its status and events. |
 | `list_emails` | List emails, filtered by status, search text, source, stream or age. |
@@ -87,28 +88,29 @@ claude mcp add postilon -e POSTILON_API_KEY=ps_test_… -e POSTILON_FROM="Acme <
 | `verify_domain` | Check a domain's DNS records now. |
 | `list_inbound` | List received email. |
 | `get_inbound` | Get a received email with its headers and authentication results. |
-| `list_templates` | List templates, with their status (draft or published). |
+| `list_templates` | List templates, all or in one folder, with their status (draft or published). |
 | `get_template` | Get a template's draft, and whether it differs from the published version. |
 | `create_template` | Create a draft template with `{{ variable }}` placeholders, typed variables (string or number, with a fallback, or list) and an optional alias. |
 | `update_template` | Change a template's draft or its alias. |
 | `publish_template` | Publish a template's draft; emails sent with the template use the published version. |
 | `duplicate_template` | Copy a template into a new draft. |
 | `delete_template` | Delete a template. |
-
-The template tools and `send_email`'s `template_id` take a template's ID or its alias.
 | `get_tracking_domain` | Get a domain's tracking subdomain and the CNAME it needs. |
 | `set_tracking_domain` | Give a domain a tracking subdomain, such as `links.acme.com`. |
 | `get_analytics` | Count emails per day with totals, rates and a breakdown per sender domain. |
 | `list_contacts` | List contacts, searched or limited to one segment. |
 | `get_contact` | Get a contact by ID or address. |
-| `create_contact` | Add a contact, with properties, segments and topic subscriptions. |
+| `create_contact` | Add a contact, with properties, segments, topic subscriptions and how they agreed. |
 | `update_contact` | Change a contact; properties are merged. |
+| `list_contact_consents` | List a contact's consent records: each opt-in and opt-out. |
 | `delete_contact` | Delete a contact. |
 | `add_contact_to_segment` | Add a contact to a segment. |
 | `remove_contact_from_segment` | Remove a contact from a segment. |
 | `list_segments` | List segments with their contact counts. |
 | `create_segment` | Create a segment, filled by hand or, with `conditions`, by rules. |
 | `list_topics` | List the topics contacts can subscribe to. |
+| `list_forms` | List signup forms with their page and number of signups. |
+| `list_form_submissions` | List a form's signups, pending or confirmed. |
 | `get_marketing_usage` | Get Audience and broadcast usage against the plan. |
 | `list_broadcasts` | List broadcasts and their status. |
 | `get_broadcast` | Get a broadcast with its content, stats and `status_reason`. |
@@ -129,6 +131,8 @@ The template tools and `send_email`'s `template_id` take a template's ID or its 
 | `get_thread` | Get a thread with its messages. |
 | `reply_to_thread_email` | Reply to a message in a thread. Sends real email. |
 | `update_thread` | Mark a thread read or unread, or move it to another folder. |
+
+The template tools and `send_email`'s `template_id` take a template's ID or its alias.
 
 Lists return 20 items unless the assistant asks for more. Every tool answers with the API's JSON response, or with the API's error (`403 domain_not_verified: …`) so the assistant can explain or fix it.
 

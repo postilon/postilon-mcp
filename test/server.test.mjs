@@ -50,6 +50,7 @@ describe("tools", () => {
       "add_domain",
       "cancel_broadcast",
       "cancel_email",
+      "check_email",
       "create_broadcast",
       "create_contact",
       "create_segment",
@@ -71,10 +72,13 @@ describe("tools", () => {
       "list_automation_runs",
       "list_automations",
       "list_broadcasts",
+      "list_contact_consents",
       "list_contacts",
       "list_domains",
       "list_emails",
       "list_events",
+      "list_form_submissions",
+      "list_forms",
       "list_inbound",
       "list_inboxes",
       "list_segments",
@@ -109,6 +113,53 @@ describe("tools", () => {
       assert.equal(byName[name].annotations.openWorldHint, true, name);
       assert.match(byName[name].description, /real email/, name);
     }
+  });
+
+  it("passes on what limits, collects and ends an email", async () => {
+    const calls = mockFetch(() => json(202, { id: "msg_1" }));
+    const client = await connect({ defaultFrom: "hello@acme.com" });
+    const limits = { expires_at: "in 10 minutes", topic_id: "top_1", throttle: { key: "low-stock", window: "1 day", limit: 2 } };
+    const one = { to: "jane@example.com", template_id: "code", language: "id", ...limits, digest: { key: "comments", window: "30 minutes" } };
+    await client.callTool({ name: "send_email", arguments: one });
+    assert.deepEqual(calls[0].body, { from: "hello@acme.com", ...one });
+
+    const batch = { template_id: "code", batch: [{ to: "jane@example.com" }], ...limits };
+    await client.callTool({ name: "send_batch", arguments: batch });
+    assert.deepEqual(calls[1].body, { from: "hello@acme.com", ...batch });
+    const emails = [{ to: "jane@example.com", template_id: "code", ...limits }];
+    await client.callTool({ name: "send_batch", arguments: { emails } });
+    assert.deepEqual(calls[2].body, [{ from: "hello@acme.com", ...emails[0] }]);
+    const mixed = await client.callTool({ name: "send_batch", arguments: { emails, expires_at: "in 1 hour" } });
+    assert.equal(mixed.isError, true);
+    assert.equal(calls.length, 3);
+  });
+
+  it("checks an email, and reads consent records, forms and one folder's templates", async () => {
+    const calls = mockFetch(() => json(200, { data: [] }));
+    const client = await connect();
+    for (const [name, args] of [
+      ["check_email", { subject: "Hi", html: "<p>Hi</p>" }],
+      ["create_contact", { email: "jane@example.com", consent: { place: "Checkout page" } }],
+      ["list_contact_consents", { contact: "jane@example.com" }],
+      ["list_forms", {}],
+      ["list_form_submissions", { id: "frm_1", status: "pending" }],
+      ["list_templates", { folder: "Shop" }],
+      ["update_template", { id: "tmpl_1", folder: "" }],
+      ["list_automation_runs", { id: "aut_1", status: ["exited"] }],
+    ]) {
+      const res = await client.callTool({ name, arguments: args });
+      assert.equal(res.isError, undefined, `${name}: ${res.content[0].text}`);
+    }
+    assert.deepEqual(calls.map((c) => [c.method, c.url.pathname + c.url.search, c.body]), [
+      ["POST", "/v1/emails/check", { subject: "Hi", html: "<p>Hi</p>" }],
+      ["POST", "/v1/contacts", { email: "jane@example.com", consent: { place: "Checkout page" } }],
+      ["GET", "/v1/contacts/jane%40example.com/consents?limit=20", undefined],
+      ["GET", "/v1/forms", undefined],
+      ["GET", "/v1/forms/frm_1/submissions?limit=20&status=pending", undefined],
+      ["GET", "/v1/templates?limit=20&folder=Shop", undefined],
+      ["PATCH", "/v1/templates/tmpl_1", { folder: "" }],
+      ["GET", "/v1/automations/aut_1/runs?limit=20&status=exited", undefined],
+    ]);
   });
 
   it("sends an email with the default sender and reply-to, and an Idempotency-Key", async () => {

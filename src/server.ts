@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { McpServer, type RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { type CreateTemplateParams, PostilonError, type Postilon, type UpdateDomainParams, type UpdateTemplateParams } from "@postilon/node";
+import { type CreateTemplateParams, PostilonError, type Postilon, type SegmentConditions, type UpdateTemplateParams } from "@postilon/node";
 import { z } from "zod";
 
 export interface ServerOptions {
@@ -37,6 +37,20 @@ const variables = z
   .describe("Values for {{ variable }} placeholders and {{#if}} and {{#each}} blocks in the subject and body: text, numbers, booleans, lists and objects.");
 const replyTo = z.string().optional().describe('Where replies go: one address, or up to 10 separated by commas, such as "help@acme.com, Ops <ops@acme.com>".');
 const stream = z.string().optional().describe("Sending stream, such as receipts. Defaults to the API key's stream, else transactional.");
+const expiresAt = z
+  .string()
+  .optional()
+  .describe('When the email is no longer of use, such as "in 10 minutes" for a sign-in code: one not sent by then fails, and its credits are returned.');
+const window = z.string().describe('A whole number and a unit, such as "30 minutes" or "1 day": 1 minute to 30 days.');
+const throttle = z
+  .object({
+    key: z.string().describe("A name for this kind of email, such as low-stock."),
+    window,
+    limit: z.number().int().min(1).max(100).optional().describe("Default 1."),
+  })
+  .optional()
+  .describe("Send a person at most limit of these emails in the window; one more fails. The email has one recipient.");
+const emailTopic = z.string().optional().describe("Send only to people who receive this topic (top_…); the email fails for anyone who opted out of it.");
 const id = (prefix: string, what: string) => z.string().describe(`The ${what} ID (${prefix}…).`);
 const tls = z
   .enum(["opportunistic", "enforced"])
@@ -109,6 +123,17 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
           ),
         variables: variables.optional(),
         scheduled_at: z.string().optional().describe("When to send: an RFC 3339 time such as 2026-11-01T09:00:00Z, or a phrase such as \"in 1 hour\" or \"tomorrow at 9am\"."),
+        expires_at: expiresAt,
+        language: z.string().optional().describe("Chooses the template's translation, such as id or pt-BR. Needs template_id."),
+        topic_id: emailTopic,
+        throttle,
+        digest: z
+          .object({ key: z.string().describe("A name for this kind of email, such as comments."), window })
+          .optional()
+          .describe(
+            "Collect emails of this kind to the person into one, sent when the window from the first one ends; a later one returns the id " +
+              "of the email it joined. One recipient, and no scheduled_at.",
+          ),
         stream,
         idempotency_key: z.string().optional().describe("A retry with the same key returns the first response instead of sending again."),
       },
@@ -170,6 +195,9 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
               template_id: z.string().optional(),
               variables: variables.optional(),
               scheduled_at: z.string().optional().describe("An RFC 3339 time, or a phrase such as \"in 1 hour\"."),
+              expires_at: expiresAt,
+              topic_id: emailTopic,
+              throttle,
               stream,
             }),
           )
@@ -177,6 +205,9 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
           .max(100)
           .optional()
           .describe("Instead of shared content and batch: whole emails, each with its own sender, recipients and content."),
+        expires_at: expiresAt,
+        topic_id: emailTopic,
+        throttle,
         stream,
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -191,7 +222,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       }
       const { from: defaultSender, ...shared } = params;
       if (Object.values(shared).some((v) => v !== undefined)) {
-        return fail("With emails, give each email its own content: subject, html, text, template_id, stream and batch do not apply.");
+        return fail("With emails, give each email its own content: subject, html, text, template_id, expires_at, topic_id, throttle, stream and batch do not apply.");
       }
       if (emails.some((email) => !(email.from ?? defaultSender ?? options.defaultFrom))) return fail(noFrom);
       const list = emails.map((email) => {
@@ -200,6 +231,25 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       });
       return call(() => client.emails.sendBatch(list));
     },
+  );
+
+  server.registerTool(
+    "check_email",
+    {
+      title: "Check email",
+      description:
+        "Check an email's content before sending it: broken links and images, missing parts and what hurts delivery. " +
+        "Nothing is sent and no credits are used. passed is false when an issue is an error; a warning can stay. " +
+        "{{ placeholders }} may stay in.",
+      inputSchema: {
+        from: z.string().optional().describe("Also checks the sender and its domain."),
+        subject: z.string().optional(),
+        html: z.string().optional(),
+        text: z.string().optional(),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    (params) => call(() => client.emails.check(params)),
   );
 
   server.registerTool(
@@ -313,8 +363,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       inputSchema: { id: id("dom_", "domain"), tls },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    // tls is newer than the @postilon/node this depends on.
-    ({ id, tls }) => call(() => client.domains.update(id, { tls } as UpdateDomainParams)),
+    ({ id, tls }) => call(() => client.domains.update(id, { tls })),
   );
 
   server.registerTool(
@@ -362,6 +411,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         "An alias to use instead of the ID wherever a template ID goes, such as reset-password: 1 to 64 lowercase " +
           'letters, digits, hyphens and underscores, unique in the workspace. On update, "" removes it.',
       ),
+    folder: z.string().optional().describe('The folder to keep it in, by name. On update, "" takes it out.'),
     subject_template: z.string().optional().describe("Subject, with {{ variable }} placeholders."),
     html_template: z.string().optional(),
     text_template: z.string().optional(),
@@ -388,11 +438,11 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     "list_templates",
     {
       title: "List templates",
-      description: "List stored email templates, with their status (draft or published) and has_unpublished_versions.",
-      inputSchema: { ...page },
+      description: "List stored email templates, with their folder, status (draft or published) and has_unpublished_versions.",
+      inputSchema: { folder: z.string().optional().describe("Only the templates in this folder."), ...page },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    ({ limit = 20, offset }) => call(() => client.templates.list({ limit, offset })),
+    ({ limit = 20, ...params }) => call(() => client.templates.list({ limit, ...params })),
   );
 
   server.registerTool(
@@ -539,6 +589,14 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       .array(z.object({ id: z.string().describe("Topic ID (top_…)."), subscription: z.enum(["opt_in", "opt_out"]) }))
       .optional()
       .describe("Topic subscriptions to set."),
+    consent: z
+      .object({
+        place: z.string().optional().describe("Where they agreed, such as Checkout page."),
+        text: z.string().optional().describe("The words they agreed to."),
+        given_at: z.string().optional().describe("When, as an RFC 3339 time, if not now."),
+      })
+      .optional()
+      .describe("How the person agreed to be subscribed, kept in their consent records. Only what the user told you; never made up."),
   };
 
   server.registerTool(
@@ -611,6 +669,20 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
   );
 
   server.registerTool(
+    "list_contact_consents",
+    {
+      title: "List contact consents",
+      description:
+        "List a contact's consent records, newest first: each time they were subscribed to or unsubscribed from " +
+        "marketing email (topic_id null) or a topic, what made the change (source, source_id) and, when it was given, " +
+        "how they agreed.",
+      inputSchema: { contact, ...page },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ contact, limit = 20, offset }) => call(() => client.contacts.listConsents(contact, { limit, offset })),
+  );
+
+  server.registerTool(
     "delete_contact",
     {
       title: "Delete contact",
@@ -676,7 +748,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    (params) => call(() => client.segments.create(params)),
+    ({ name, conditions }) => call(() => client.segments.create({ name, conditions: conditions as SegmentConditions | undefined })),
   );
 
   server.registerTool(
@@ -690,6 +762,30 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     () => call(() => client.topics.list()),
+  );
+
+  server.registerTool(
+    "list_forms",
+    {
+      title: "List forms",
+      description:
+        "List signup forms (public pages that add people to the Audience), with each one's page (url), fields, " +
+        "segments, topics, and how many signed up (signups) or still have to confirm (pending).",
+      inputSchema: {},
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    () => call(() => client.forms.list()),
+  );
+
+  server.registerTool(
+    "list_form_submissions",
+    {
+      title: "List form submissions",
+      description: "List a form's signups, newest first, with what each person filled in and whether they confirmed.",
+      inputSchema: { id: id("frm_", "form"), status: z.enum(["pending", "confirmed"]).optional(), ...page },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ id, limit = 20, ...params }) => call(() => client.forms.listSubmissions(id, { limit, ...params })),
   );
 
   server.registerTool(
@@ -814,7 +910,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
 
   // Automations and events
 
-  const runStatuses = ["running", "completed", "failed", "canceled", "skipped", "quota_exceeded"] as const;
+  const runStatuses = ["running", "completed", "failed", "canceled", "skipped", "quota_exceeded", "exited"] as const;
 
   server.registerTool(
     "list_automations",
@@ -832,7 +928,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     {
       title: "Get automation",
       description:
-        "Get one automation with its trigger, its steps in full and its run stats. Step types: send_email, delay, " +
+        "Get one automation with its trigger, its steps in full, its exit_events (events that end a contact's runs early, as exited) and its run stats. Step types: send_email, delay, " +
         "condition, wait_for_event (config: event_name, timeout such as \"3 days\", at most and by default 30 days, and " +
         "filter_rule, a condition on the event that arrives; the run waits until the contact receives the event or " +
         "the timeout passes, then goes on), add_to_segment (config.segment_id), contact_update (config: first_name, " +
@@ -856,7 +952,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "List automation runs",
       description:
         "List an automation's runs, newest first: each contact it started for, its status and reason (such as " +
-        "skipped with skip_repeats, or failed with internal_error after errors on Postilon's side), the step it is at and the steps it went through: the email_id a send_email step " +
+        "skipped with skip_repeats, exited with exit_event, or failed with internal_error after errors on Postilon's side), the step it is at and the steps it went through: the email_id a send_email step " +
         "sent, the branch a condition took (condition_met or condition_not_met), the segment_id an add_to_segment step " +
         "added the contact to, the changes a contact_update step made, the topic_id and subscription a topic_update " +
         "step set, and for a wait_for_event step the event_name and the time it waits until (status waiting), then " +
