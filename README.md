@@ -10,7 +10,7 @@ Full documentation: [postilon.com/docs/mcp](https://postilon.com/docs/mcp). Need
 
 In the Postilon dashboard, open **API Keys** and create a key.
 
-- Start with a `ps_test_…` key: emails are accepted and reported like real ones, but nothing is delivered and no credits are used.
+- Start with a `ps_test_…` key: emails are accepted and reported like real ones, but nothing is delivered and nothing counts toward your plan.
 - A `ps_live_…` key sends real mail from a [verified domain](https://postilon.com/docs/domains). Your assistant can then send email to anyone, so review what it sends.
 - A key with **sending access** can only use the email tools; every other tool needs **full access**.
 - Broadcasts, automations and the Audience can send real email, so changing them (and replying from an inbox) needs a `ps_live_…` key; a `ps_test_…` key can only read them.
@@ -76,13 +76,15 @@ claude mcp add postilon -e POSTILON_API_KEY=ps_test_… -e POSTILON_FROM="Acme <
 | --- | --- |
 | `send_email` | Send one email: HTML and/or text, or a template with variables; cc, bcc, reply-to, scheduling, expiry, a template language, a topic, a throttle, a digest, a sending stream and an idempotency key. |
 | `check_email` | Check an email's content for broken links and what hurts delivery, before sending it. |
-| `send_batch` | Send up to 100 emails in one request: shared content with a `batch` of recipients, each with its own variables and optional `scheduled_at`, or `emails`, each a whole email with its own sender, recipients and content (as Resend's batch send, no attachments). |
+| `validate_emails` | Tell whether mail to up to 100 addresses is likely to arrive, without sending any. 40 credits per address, on a paid plan. |
+| `send_batch` | Send up to 1,000 emails in one request: shared content with a `batch` of recipients, each with its own variables and optional `scheduled_at`, or `emails`, each a whole email with its own sender, recipients and content (as Resend's batch send, no attachments). |
 | `get_email` | Get an email with its status and events. |
 | `list_emails` | List emails, filtered by status, search text, source, stream or age. |
 | `reschedule_email` | Move a scheduled email to another time. |
 | `cancel_email` | Cancel a queued or scheduled email. |
 | `list_domains` | List sending domains and their verification status. |
 | `get_domain` | Get a domain with its DNS records. |
+| `get_dmarc_report` | Get what mail providers reported about the mail sent in a domain's name, by sender, and its DMARC record. |
 | `add_domain` | Add a sending domain, optionally with its return path subdomain (`custom_return_path`) and `tls`. |
 | `update_domain` | Change whether a domain's email may go to servers without TLS (`tls`). |
 | `verify_domain` | Check a domain's DNS records now. |

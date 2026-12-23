@@ -128,7 +128,7 @@ export function createRemoteServer({ apiUrl, mcpUrl }: HttpOptions) {
           ? "This connection can only read: to send or change anything, the person must connect Postilon again with another permission."
           : access.environment === "test"
           ? "This is the test environment: emails are accepted and reported, but never delivered."
-          : "This is the live environment: emails are really delivered and use credits."),
+          : "This is the live environment: emails are really delivered and count toward the workspace's plan."),
     });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on("close", () => {

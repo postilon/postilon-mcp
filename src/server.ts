@@ -40,7 +40,7 @@ const stream = z.string().optional().describe("Sending stream, such as receipts.
 const expiresAt = z
   .string()
   .optional()
-  .describe('When the email is no longer of use, such as "in 10 minutes" for a sign-in code: one not sent by then fails, and its credits are returned.');
+  .describe('When the email is no longer of use, such as "in 10 minutes" for a sign-in code: one not sent by then fails, and does not count toward the plan.');
 const window = z.string().describe('A whole number and a unit, such as "30 minutes" or "1 day": 1 minute to 30 days.');
 const throttle = z
   .object({
@@ -157,7 +157,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     {
       title: "Send batch",
       description:
-        "Send up to 100 emails in one request. All or nothing: if one is rejected, none is sent. Either give shared " +
+        "Send up to 1,000 emails in one request. All or nothing: if one is rejected, none is sent. Either give shared " +
         "content (subject with html and/or text, or template_id) and a batch of recipients, one email each, or give " +
         "emails, each a whole email with its own recipients and content, as Resend's batch send (no attachments).",
       inputSchema: {
@@ -178,7 +178,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
             }),
           )
           .min(1)
-          .max(100)
+          .max(1000)
           .optional()
           .describe("With shared content: one entry per email, with its recipient, variables and optional send time."),
         emails: z
@@ -202,7 +202,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
             }),
           )
           .min(1)
-          .max(100)
+          .max(1000)
           .optional()
           .describe("Instead of shared content and batch: whole emails, each with its own sender, recipients and content."),
         expires_at: expiresAt,
@@ -239,7 +239,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "Check email",
       description:
         "Check an email's content before sending it: broken links and images, missing parts and what hurts delivery. " +
-        "Nothing is sent and no credits are used. passed is false when an issue is an error; a warning can stay. " +
+        "Nothing is sent and nothing counts toward the plan. passed is false when an issue is an error; a warning can stay. " +
         "{{ placeholders }} may stay in.",
       inputSchema: {
         from: z.string().optional().describe("Also checks the sender and its domain."),
@@ -250,6 +250,21 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     (params) => call(() => client.emails.check(params)),
+  );
+
+  // Not read-only: it costs credits, and the API refuses it to an app with read-only access.
+  server.registerTool(
+    "validate_emails",
+    {
+      title: "Validate addresses",
+      description:
+        "Tell whether mail to addresses is likely to arrive, without sending any: deliverable, risky or undeliverable, " +
+        "with a reason. Costs 40 credits per address (USD 0.016) and needs a paid plan, so use it only when the user asks " +
+        "for it. With a ps_test_ key it is free and simulated.",
+      inputSchema: { emails: z.array(z.string()).min(1).max(100).describe("1 to 100 addresses, such as jane@example.com.") },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    ({ emails }) => call(() => client.emails.validateBatch(emails)),
   );
 
   server.registerTool(
@@ -275,7 +290,10 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         stream: z.string().optional().describe("Only emails sent in this stream."),
         tag: z.string().optional().describe("Only emails with this tag: name:value, such as category:receipt, or a name for all its values."),
         template_id: z.string().optional().describe("Only emails sent with this template (tmpl_…)."),
-        days: z.number().int().min(1).optional().describe("Only emails created in the last N days."),
+        days: z.number().int().min(1).optional().describe("Only emails created in the last N days. Ignored with from or to."),
+        from: z.string().optional().describe("Only emails created on this day (YYYY-MM-DD) or later."),
+        to: z.string().optional().describe("Only emails created on this day (YYYY-MM-DD) or earlier."),
+        tz: z.string().optional().describe("IANA time zone for from and to, default UTC."),
         ...page,
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
@@ -332,6 +350,22 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     ({ id }) => call(() => client.domains.get(id)),
+  );
+
+  server.registerTool(
+    "get_dmarc_report",
+    {
+      title: "Get DMARC report",
+      description:
+        "Get a domain's DMARC record and what mail providers reported about the mail sent in its name: messages and how " +
+        "many passed, by sender. A sender that fails is either a service of the owner's to authorize, or a forger.",
+      inputSchema: {
+        id: id("dom_", "domain"),
+        days: z.union([z.literal(7), z.literal(30), z.literal(90)]).optional().describe("Default 30."),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ id, days }) => call(() => client.domains.getDmarcReport(id, { days })),
   );
 
   server.registerTool(
@@ -741,9 +775,11 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
           .describe(
             'A rule, {"type": "rule", "field", "operator", "value"}, or {"type": "and" | "or", "rules": [...]}. Fields: contact.email, ' +
               "contact.first_name, contact.last_name (text), contact.unsubscribed (true or false), contact.created_at, " +
+              "contact.last_opened_at, contact.last_clicked_at (of broadcasts and automation emails), " +
               "contact.properties.<key> (a property defined in the workspace) and topic.<topic_id> (true when the contact receives it). Operators: " +
               "eq, neq, contains, starts_with, ends_with, exists and is_empty for text; eq, neq, gt, gte, lt, lte, exists and is_empty for " +
-              "numbers; eq for true or false; within_days and older_than_days, with a number of days, for contact.created_at.",
+              "numbers; eq for true or false; within_days and older_than_days, with a number of days, for contact.created_at; " +
+              "within_days, not_within_days (never counts too), exists and is_empty for the last open and click.",
           ),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -928,7 +964,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     {
       title: "Get automation",
       description:
-        "Get one automation with its trigger, its steps in full, its exit_events (events that end a contact's runs early, as exited) and its run stats. Step types: send_email, delay, " +
+        "Get one automation with its trigger, its steps in full, its exit_events (events that end a contact's runs early, as exited), its exit_condition (ends a run before its next step once the contact matches) and its run stats. Step types: send_email, delay, " +
         "condition, wait_for_event (config: event_name, timeout such as \"3 days\", at most and by default 30 days, and " +
         "filter_rule, a condition on the event that arrives; the run waits until the contact receives the event or " +
         "the timeout passes, then goes on), add_to_segment (config.segment_id), contact_update (config: first_name, " +
@@ -939,7 +975,8 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         "deletes the contact and ends the run). A condition with branches goes on in " +
         "branches.condition_met when its rules match and branches.condition_not_met when not, each a nested list of " +
         "steps; one without branches ends the run when not met. Condition fields include event.<field>, " +
-        "contact.<field>, and after a wait_for_event step wait_events.<event_name>[.<field>].",
+        "contact.<field>, email.opened and email.clicked (true when the contact opened, or clicked in, an email of the " +
+        "run), and after a wait_for_event step wait_events.<event_name>[.<field>].",
       inputSchema: { id: id("aut_", "automation") },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -952,7 +989,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "List automation runs",
       description:
         "List an automation's runs, newest first: each contact it started for, its status and reason (such as " +
-        "skipped with skip_repeats, exited with exit_event, or failed with internal_error after errors on Postilon's side), the step it is at and the steps it went through: the email_id a send_email step " +
+        "skipped with skip_repeats, exited with exit_event or exit_condition, or failed with internal_error after errors on Postilon's side), the step it is at and the steps it went through: the email_id a send_email step " +
         "sent, the branch a condition took (condition_met or condition_not_met), the segment_id an add_to_segment step " +
         "added the contact to, the changes a contact_update step made, the topic_id and subscription a topic_update " +
         "step set, and for a wait_for_event step the event_name and the time it waits until (status waiting), then " +

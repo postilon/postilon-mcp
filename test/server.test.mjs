@@ -62,6 +62,7 @@ describe("tools", () => {
       "get_automation",
       "get_broadcast",
       "get_contact",
+      "get_dmarc_report",
       "get_domain",
       "get_email",
       "get_inbound",
@@ -102,6 +103,7 @@ describe("tools", () => {
       "update_domain",
       "update_template",
       "update_thread",
+      "validate_emails",
       "verify_domain",
     ]);
     const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
@@ -139,6 +141,8 @@ describe("tools", () => {
     const client = await connect();
     for (const [name, args] of [
       ["check_email", { subject: "Hi", html: "<p>Hi</p>" }],
+      ["validate_emails", { emails: ["jane@example.com"] }],
+      ["get_dmarc_report", { id: "dom_1", days: 7 }],
       ["create_contact", { email: "jane@example.com", consent: { place: "Checkout page" } }],
       ["list_contact_consents", { contact: "jane@example.com" }],
       ["list_forms", {}],
@@ -152,6 +156,8 @@ describe("tools", () => {
     }
     assert.deepEqual(calls.map((c) => [c.method, c.url.pathname + c.url.search, c.body]), [
       ["POST", "/v1/emails/check", { subject: "Hi", html: "<p>Hi</p>" }],
+      ["POST", "/v1/emails/validate/batch", { emails: ["jane@example.com"] }],
+      ["GET", "/v1/domains/dom_1/dmarc?days=7", undefined],
       ["POST", "/v1/contacts", { email: "jane@example.com", consent: { place: "Checkout page" } }],
       ["GET", "/v1/contacts/jane%40example.com/consents?limit=20", undefined],
       ["GET", "/v1/forms", undefined],
