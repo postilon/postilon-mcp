@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { PostilonError, type Postilon } from "@postilon/node";
+import { McpServer, type RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
+import { type CreateTemplateParams, PostilonError, type Postilon, type UpdateDomainParams, type UpdateTemplateParams } from "@postilon/node";
 import { z } from "zod";
 
 export interface ServerOptions {
@@ -9,6 +9,10 @@ export interface ServerOptions {
   defaultFrom?: string;
   /** Used as `reply_to` when a send leaves it out (`POSTILON_REPLY_TO`). */
   defaultReplyTo?: string;
+  /** What the assistant is told about this connection. */
+  instructions?: string;
+  /** Offers only the tools that change nothing. */
+  readOnly?: boolean;
 }
 
 export const { version: VERSION } = createRequire(import.meta.url)("../package.json") as { version: string };
@@ -29,11 +33,14 @@ const emailStatuses = [
 
 const addresses = z.union([z.string(), z.array(z.string())]);
 const variables = z
-  .record(z.string(), z.union([z.string(), z.number()]))
-  .describe("Values for {{ variable }} placeholders in the subject and body, as strings or numbers.");
+  .record(z.string(), z.any())
+  .describe("Values for {{ variable }} placeholders and {{#if}} and {{#each}} blocks in the subject and body: text, numbers, booleans, lists and objects.");
 const replyTo = z.string().optional().describe('Where replies go: one address, or up to 10 separated by commas, such as "help@acme.com, Ops <ops@acme.com>".');
 const stream = z.string().optional().describe("Sending stream, such as receipts. Defaults to the API key's stream, else transactional.");
 const id = (prefix: string, what: string) => z.string().describe(`The ${what} ID (${prefix}…).`);
+const tls = z
+  .enum(["opportunistic", "enforced"])
+  .describe("When the receiving server has no TLS: opportunistic (the default) delivers unencrypted, enforced does not deliver.");
 const templateId = z.string().describe("The template ID (tmpl_…) or its alias.");
 // Lists default to 20 here, not the API's 100: whole emails in an assistant's context add up quickly.
 const page = {
@@ -58,7 +65,12 @@ function fail(text: string): CallToolResult {
 
 /** An MCP server whose tools call the Postilon API through `client`. */
 export function createServer(client: Postilon, options: ServerOptions = {}): McpServer {
-  const server = new McpServer({ name: "postilon", version: VERSION });
+  const server = new McpServer({ name: "postilon", title: "Postilon", version: VERSION }, { instructions: options.instructions });
+  if (options.readOnly) {
+    const register = server.registerTool.bind(server) as (name: string, config: { annotations?: ToolAnnotations }, run: unknown) => RegisteredTool;
+    server.registerTool = ((name: string, config: { annotations?: ToolAnnotations }, run: unknown) =>
+      config.annotations?.readOnlyHint ? register(name, config, run) : undefined) as typeof server.registerTool;
+  }
   const from = z
     .string()
     .optional()
@@ -67,7 +79,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         ? `Sender, such as "Acme <hello@acme.com>". Defaults to ${options.defaultFrom}.`
         : 'Sender, such as "Acme <hello@acme.com>". With a live key its domain must be verified.',
     );
-  const noFrom = "No sender: pass `from`, or set POSTILON_FROM in the server's environment.";
+  const noFrom = "No sender: pass `from`. A server on your own computer can also have a default, POSTILON_FROM in its environment.";
 
   // Emails
 
@@ -205,12 +217,14 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     "list_emails",
     {
       title: "List emails",
-      description: "List sent emails, newest first, optionally filtered by status, search text, source, stream or age.",
+      description: "List sent emails, newest first, optionally filtered by status, search text, source, stream, tag, template or age.",
       inputSchema: {
         status: z.enum(emailStatuses).optional(),
         q: z.string().optional().describe("Search the subject, ID, sender and recipients."),
         source: z.enum(["api", "smtp"]).optional(),
         stream: z.string().optional().describe("Only emails sent in this stream."),
+        tag: z.string().optional().describe("Only emails with this tag: name:value, such as category:receipt, or a name for all its values."),
+        template_id: z.string().optional().describe("Only emails sent with this template (tmpl_…)."),
         days: z.number().int().min(1).optional().describe("Only emails created in the last N days."),
         ...page,
       },
@@ -284,10 +298,23 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
             "The return path's subdomain, one label such as send (send.acme.com). Defaults to bounces; it cannot be " +
               "changed once the domain is added.",
           ),
+        tls: tls.optional(),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     (params) => call(() => client.domains.create(params)),
+  );
+
+  server.registerTool(
+    "update_domain",
+    {
+      title: "Update domain",
+      description: "Change whether a domain's email may be delivered to servers without TLS. It applies to every email sent from the domain from then on.",
+      inputSchema: { id: id("dom_", "domain"), tls },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    // tls is newer than the @postilon/node this depends on.
+    ({ id, tls }) => call(() => client.domains.update(id, { tls } as UpdateDomainParams)),
   );
 
   server.registerTool(
@@ -344,8 +371,8 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
           z.string(),
           z.object({
             key: z.string().describe("Letters, digits and underscores, as in {{ order_id }}."),
-            type: z.enum(["string", "number"]).optional().describe("Default string."),
-            fallback_value: z.union([z.string(), z.number(), z.null()]).optional().describe("Of the variable's type; used when a send leaves it out."),
+            type: z.enum(["string", "number", "list"]).optional().describe("Default string. A list is for {{#each}}."),
+            fallback_value: z.union([z.string(), z.number(), z.null()]).optional().describe("Of the variable's type; used when a send leaves it out. A list has none."),
           }),
         ]),
       )
@@ -392,7 +419,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       inputSchema: { name: z.string(), ...templateFields },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    (params) => call(() => client.templates.create(params)),
+    (params) => call(() => client.templates.create(params as CreateTemplateParams)),
   );
 
   server.registerTool(
@@ -405,7 +432,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       inputSchema: { id: templateId, name: z.string().optional(), ...templateFields },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    ({ id, ...params }) => call(() => client.templates.update(id, params)),
+    ({ id, ...params }) => call(() => client.templates.update(id, params as UpdateTemplateParams)),
   );
 
   server.registerTool(
@@ -482,7 +509,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "Get analytics",
       description:
         "Count the workspace's emails per day (sent, delivered, opened, clicked, bounced, complained) with totals, " +
-        "rates in percent, a breakdown per sender domain and bounce types.",
+        "rates in percent, breakdowns per sender domain, mailbox provider of the recipients, tag and template, clicks per link, and bounce types.",
       inputSchema: {
         days: z.number().int().min(1).max(366).optional().describe("The last N days (default 30). Ignored with from and to."),
         from: z.string().optional().describe("First day, YYYY-MM-DD, with to."),
@@ -492,6 +519,8 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         source: z.enum(["api", "smtp"]).optional(),
         stream: z.string().optional().describe("Only emails sent in this stream."),
         domain: z.string().optional().describe("Only emails from this sender domain, such as acme.com."),
+        tag: z.string().optional().describe("Only emails with this tag: name:value, such as category:receipt, or a name for all its values."),
+        template_id: z.string().optional().describe("Only emails sent with this template (tmpl_…)."),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -629,8 +658,22 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     "create_segment",
     {
       title: "Create segment",
-      description: "Create an empty segment. Add contacts with add_contact_to_segment or create_contact.",
-      inputSchema: { name: z.string().describe("1 to 100 characters.") },
+      description:
+        "Create a segment. Without conditions it is empty: add contacts with add_contact_to_segment or create_contact. " +
+        "With conditions it is dynamic: it holds the contacts that meet them, kept up to date, and contacts cannot be added by hand.",
+      inputSchema: {
+        name: z.string().describe("1 to 100 characters."),
+        conditions: z
+          .record(z.string(), z.unknown())
+          .optional()
+          .describe(
+            'A rule, {"type": "rule", "field", "operator", "value"}, or {"type": "and" | "or", "rules": [...]}. Fields: contact.email, ' +
+              "contact.first_name, contact.last_name (text), contact.unsubscribed (true or false), contact.created_at, " +
+              "contact.properties.<key> (a property defined in the workspace) and topic.<topic_id> (true when the contact receives it). Operators: " +
+              "eq, neq, contains, starts_with, ends_with, exists and is_empty for text; eq, neq, gt, gte, lt, lte, exists and is_empty for " +
+              "numbers; eq for true or false; within_days and older_than_days, with a number of days, for contact.created_at.",
+          ),
+      },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     (params) => call(() => client.segments.create(params)),

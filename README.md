@@ -2,6 +2,8 @@
 
 [Model Context Protocol](https://modelcontextprotocol.io) server for the [Postilon](https://postilon.com) transactional email API. It lets AI assistants such as Claude Desktop, Claude Code and Cursor send email, follow its delivery, read inbound email, manage templates and domains, and work with your Audience, broadcasts, automations and inboxes in your Postilon workspace.
 
+Postilon also runs this server for you at `https://mcp.postilon.com/mcp`: add that address to Claude, ChatGPT, Cursor or another client that supports remote servers and sign in, with nothing to install and no API key. The rest of this page is about running it on your own computer.
+
 Full documentation: [postilon.com/docs/mcp](https://postilon.com/docs/mcp). Needs Node.js 18 or later.
 
 ## Get an API key
@@ -80,13 +82,14 @@ claude mcp add postilon -e POSTILON_API_KEY=ps_test_… -e POSTILON_FROM="Acme <
 | `cancel_email` | Cancel a queued or scheduled email. |
 | `list_domains` | List sending domains and their verification status. |
 | `get_domain` | Get a domain with its DNS records. |
-| `add_domain` | Add a sending domain, optionally with its return path subdomain (`custom_return_path`). |
+| `add_domain` | Add a sending domain, optionally with its return path subdomain (`custom_return_path`) and `tls`. |
+| `update_domain` | Change whether a domain's email may go to servers without TLS (`tls`). |
 | `verify_domain` | Check a domain's DNS records now. |
 | `list_inbound` | List received email. |
 | `get_inbound` | Get a received email with its headers and authentication results. |
 | `list_templates` | List templates, with their status (draft or published). |
 | `get_template` | Get a template's draft, and whether it differs from the published version. |
-| `create_template` | Create a draft template with `{{ variable }}` placeholders, typed variables (string or number, with a fallback) and an optional alias. |
+| `create_template` | Create a draft template with `{{ variable }}` placeholders, typed variables (string or number, with a fallback, or list) and an optional alias. |
 | `update_template` | Change a template's draft or its alias. |
 | `publish_template` | Publish a template's draft; emails sent with the template use the published version. |
 | `duplicate_template` | Copy a template into a new draft. |
@@ -104,7 +107,7 @@ The template tools and `send_email`'s `template_id` take a template's ID or its 
 | `add_contact_to_segment` | Add a contact to a segment. |
 | `remove_contact_from_segment` | Remove a contact from a segment. |
 | `list_segments` | List segments with their contact counts. |
-| `create_segment` | Create a segment. |
+| `create_segment` | Create a segment, filled by hand or, with `conditions`, by rules. |
 | `list_topics` | List the topics contacts can subscribe to. |
 | `get_marketing_usage` | Get Audience and broadcast usage against the plan. |
 | `list_broadcasts` | List broadcasts and their status. |

@@ -1,6 +1,6 @@
 {
   "name": "@postilon/mcp",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "MCP server for the Postilon transactional email API: send email and read its status from Claude, Cursor and other MCP clients",
   "license": "MIT",
   "type": "module",
@@ -26,6 +26,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "build": "npm run clean && tsc -p tsconfig.json",
     "test": "node --test",
+    "serve": "node dist/serve.js",
     "prepublishOnly": "npm run build && npm test"
   },
   "repository": {

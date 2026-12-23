@@ -95,6 +95,7 @@ describe("tools", () => {
       "set_tracking_domain",
       "update_broadcast",
       "update_contact",
+      "update_domain",
       "update_template",
       "update_thread",
       "verify_domain",
@@ -173,7 +174,7 @@ describe("tools", () => {
   it("sends a batch", async () => {
     const calls = mockFetch(() => json(202, { object: "batch_result", count: 2, data: [] }));
     const client = await connect({ defaultFrom: "hello@acme.com" });
-    const batch = [{ to: "a@example.com", variables: { name: "A", total: 19.9 } }, { to: "b@example.com", scheduled_at: "tomorrow at 9am" }];
+    const batch = [{ to: "a@example.com", variables: { name: "A", total: 19.9, items: [{ name: "Shirt" }] } }, { to: "b@example.com", scheduled_at: "tomorrow at 9am" }];
     await client.callTool({ name: "send_batch", arguments: { template_id: "tmpl_1", stream: "receipts", batch } });
     assert.equal(calls[0].url.pathname, "/v1/emails/batch");
     assert.deepEqual(calls[0].body, { from: "hello@acme.com", template_id: "tmpl_1", stream: "receipts", batch });
@@ -229,7 +230,7 @@ describe("tools", () => {
       ["reschedule_email", { id: "msg_1", scheduled_at: "2026-11-02T09:00:00Z" }, "PATCH", "/v1/emails/msg_1"],
       ["publish_template", { id: "tmpl_1" }, "POST", "/v1/templates/tmpl_1/publish"],
       ["duplicate_template", { id: "tmpl_1" }, "POST", "/v1/templates/tmpl_1/duplicate"],
-      ["update_template", { id: "tmpl_1", variables: ["name", { key: "total", type: "number", fallback_value: 0 }] }, "PATCH", "/v1/templates/tmpl_1"],
+      ["update_template", { id: "tmpl_1", variables: ["name", { key: "total", type: "number", fallback_value: 0 }, { key: "items", type: "list" }] }, "PATCH", "/v1/templates/tmpl_1"],
       ["create_template", { name: "Reset", alias: "reset-password" }, "POST", "/v1/templates"],
       ["update_template", { id: "reset-password", alias: "" }, "PATCH", "/v1/templates/reset-password"],
     ];
@@ -245,7 +246,7 @@ describe("tools", () => {
     assert.deepEqual(calls[10].body, { html_template: "<p>Hi</p>" });
     assert.deepEqual(calls[12].body, { scheduled_at: "2026-11-02T09:00:00Z" });
     assert.equal(calls[13].body, undefined);
-    assert.deepEqual(calls[15].body, { variables: ["name", { key: "total", type: "number", fallback_value: 0 }] });
+    assert.deepEqual(calls[15].body, { variables: ["name", { key: "total", type: "number", fallback_value: 0 }, { key: "items", type: "list" }] });
     assert.deepEqual(calls[16].body, { name: "Reset", alias: "reset-password" });
     assert.deepEqual(calls[17].body, { alias: "" });
   });
@@ -256,6 +257,8 @@ describe("tools", () => {
     const cases = [
       ["get_tracking_domain", { id: "dom_1" }, "GET", "/v1/domains/dom_1/tracking"],
       ["set_tracking_domain", { id: "dom_1", subdomain: "links" }, "PUT", "/v1/domains/dom_1/tracking"],
+      ["add_domain", { domain_name: "acme.com", tls: "enforced" }, "POST", "/v1/domains"],
+      ["update_domain", { id: "dom_1", tls: "opportunistic" }, "PATCH", "/v1/domains/dom_1"],
       ["get_analytics", { days: 7, domain: "acme.com" }, "GET", "/v1/analytics"],
       ["list_contacts", { segment_id: "seg_1" }, "GET", "/v1/contacts"],
       ["get_contact", { contact: "jane@example.com" }, "GET", "/v1/contacts/jane%40example.com"],
@@ -266,6 +269,7 @@ describe("tools", () => {
       ["remove_contact_from_segment", { contact: "con_1", segment_id: "seg_1" }, "DELETE", "/v1/contacts/con_1/segments/seg_1"],
       ["list_segments", {}, "GET", "/v1/segments"],
       ["create_segment", { name: "Customers" }, "POST", "/v1/segments"],
+      ["create_segment", { name: "Pro", conditions: { type: "rule", field: "contact.properties.plan", operator: "eq", value: "pro" } }, "POST", "/v1/segments"],
       ["list_topics", {}, "GET", "/v1/topics"],
       ["get_marketing_usage", {}, "GET", "/v1/marketing/usage"],
       ["list_broadcasts", {}, "GET", "/v1/broadcasts"],
@@ -295,6 +299,8 @@ describe("tools", () => {
     );
     const at = (name) => calls[cases.findIndex(([n]) => n === name)];
     assert.deepEqual(at("set_tracking_domain").body, { subdomain: "links" });
+    assert.deepEqual(at("add_domain").body, { domain_name: "acme.com", tls: "enforced" });
+    assert.deepEqual(at("update_domain").body, { tls: "opportunistic" });
     assert.deepEqual(Object.fromEntries(at("get_analytics").url.searchParams), { days: "7", domain: "acme.com" });
     assert.deepEqual(Object.fromEntries(at("list_contacts").url.searchParams), { limit: "20", segment_id: "seg_1" });
     assert.deepEqual(at("update_contact").body, { first_name: "Jane", properties: { plan: null } });
