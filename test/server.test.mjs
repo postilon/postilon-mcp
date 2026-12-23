@@ -46,18 +46,27 @@ describe("tools", () => {
     const client = await connect();
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map((t) => t.name).sort(), [
+      "activate_automation",
       "add_contact_to_segment",
       "add_domain",
+      "add_suppression",
       "cancel_broadcast",
       "cancel_email",
       "check_email",
+      "create_automation",
       "create_broadcast",
       "create_contact",
+      "create_draft",
+      "create_inbox",
+      "create_label",
       "create_segment",
       "create_template",
       "delete_contact",
+      "delete_draft",
       "delete_template",
+      "delete_webhook",
       "duplicate_template",
+      "forward_thread_email",
       "get_analytics",
       "get_automation",
       "get_broadcast",
@@ -76,18 +85,26 @@ describe("tools", () => {
       "list_contact_consents",
       "list_contacts",
       "list_domains",
+      "list_drafts",
       "list_emails",
       "list_events",
       "list_form_submissions",
       "list_forms",
       "list_inbound",
       "list_inboxes",
+      "list_labels",
       "list_segments",
+      "list_suppressions",
       "list_templates",
       "list_threads",
       "list_topics",
+      "list_webhook_deliveries",
+      "list_webhooks",
+      "pause_automation",
       "publish_template",
       "remove_contact_from_segment",
+      "remove_suppression",
+      "replay_webhook_delivery",
       "reply_to_thread_email",
       "reschedule_email",
       "retry_automation_run",
@@ -95,14 +112,21 @@ describe("tools", () => {
       "send_batch",
       "send_broadcast",
       "send_broadcast_test",
+      "send_draft",
       "send_email",
       "send_event",
+      "send_inbox_email",
+      "set_thread_labels",
       "set_tracking_domain",
+      "test_webhook",
+      "update_automation",
       "update_broadcast",
       "update_contact",
       "update_domain",
+      "update_draft",
       "update_template",
       "update_thread",
+      "update_webhook",
       "validate_emails",
       "verify_domain",
     ]);
@@ -111,7 +135,7 @@ describe("tools", () => {
     assert.equal(byName.delete_template.annotations.destructiveHint, true);
     assert.equal(byName.delete_contact.annotations.destructiveHint, true);
     assert.deepEqual(byName.send_email.inputSchema.required, ["to"]);
-    for (const name of ["send_broadcast", "send_broadcast_test", "send_automation_step_test", "retry_automation_run", "send_event", "reply_to_thread_email"]) {
+    for (const name of ["send_broadcast", "send_broadcast_test", "send_automation_step_test", "retry_automation_run", "send_event", "reply_to_thread_email", "send_inbox_email", "forward_thread_email", "send_draft", "activate_automation"]) {
       assert.equal(byName[name].annotations.openWorldHint, true, name);
       assert.match(byName[name].description, /real email/, name);
     }
@@ -345,6 +369,26 @@ describe("tools", () => {
       ["list_inboxes", {}, "GET", "/v1/inboxes"],
       ["list_threads", { inbox: "ibx_1", folders: ["inbox", "archive"], read: false }, "GET", "/v1/inboxes/ibx_1/threads"],
       ["update_thread", { inbox: "ibx_1", thread_id: "thr_1", folder: "archive" }, "PATCH", "/v1/inboxes/ibx_1/threads/thr_1"],
+      ["create_automation", { name: "Welcome", trigger: { type: "event", event_name: "user.created" }, steps: [{ key: "wait", type: "delay", config: { duration: "1 day" } }] }, "POST", "/v1/automations"],
+      ["update_automation", { id: "aut_1", name: "Hello" }, "PATCH", "/v1/automations/aut_1"],
+      ["activate_automation", { id: "aut_1" }, "POST", "/v1/automations/aut_1/activate"],
+      ["pause_automation", { id: "aut_1" }, "POST", "/v1/automations/aut_1/pause"],
+      ["create_inbox", { email_address: "support@reply.acme.com" }, "POST", "/v1/inboxes"],
+      ["list_drafts", { inbox: "ibx_1", thread_id: "thr_1" }, "GET", "/v1/inboxes/ibx_1/drafts"],
+      ["create_draft", { inbox: "ibx_1", thread_id: "thr_1", reply_to_email_id: "inb_1", text: "Hi" }, "POST", "/v1/inboxes/ibx_1/drafts"],
+      ["update_draft", { inbox: "ibx_1", draft_id: "drf_1", text: "Hello" }, "PATCH", "/v1/inboxes/ibx_1/drafts/drf_1"],
+      ["send_draft", { inbox: "ibx_1", draft_id: "drf_1" }, "POST", "/v1/inboxes/ibx_1/drafts/drf_1/send"],
+      ["delete_draft", { inbox: "ibx_1", draft_id: "drf_1" }, "DELETE", "/v1/inboxes/ibx_1/drafts/drf_1"],
+      ["list_labels", { inbox: "ibx_1" }, "GET", "/v1/inboxes/ibx_1/labels"],
+      ["create_label", { inbox: "ibx_1", name: "Billing" }, "POST", "/v1/inboxes/ibx_1/labels"],
+      ["set_thread_labels", { inbox: "ibx_1", thread_id: "thr_1", labels: ["lbl_1"] }, "PUT", "/v1/inboxes/ibx_1/threads/thr_1/labels"],
+      ["delete_webhook", { id: "wh_1" }, "DELETE", "/v1/webhooks/wh_1"],
+      ["test_webhook", { id: "wh_1" }, "POST", "/v1/webhooks/wh_1/test"],
+      ["list_webhook_deliveries", { webhook_id: "wh_1" }, "GET", "/v1/webhooks/deliveries"],
+      ["replay_webhook_delivery", { id: "whd_1" }, "POST", "/v1/webhooks/deliveries/whd_1/replay"],
+      ["list_suppressions", {}, "GET", "/v1/suppressions"],
+      ["add_suppression", { email_address: "jane@example.com" }, "POST", "/v1/suppressions"],
+      ["remove_suppression", { id: "sup_1" }, "DELETE", "/v1/suppressions/sup_1"],
     ];
     for (const [name, args] of cases) {
       const res = await client.callTool({ name, arguments: args });
@@ -387,6 +431,40 @@ describe("tools", () => {
     assert.equal(calls[0].url.pathname, "/v1/events/send");
     assert.equal(calls[0].headers.get("Idempotency-Key"), "signup-1");
     assert.deepEqual(calls[0].body, { event: "user.created", email: "jane@example.com", payload: { plan: "pro" } });
+  });
+
+  it("saves a new automation as a draft, and assigns and labels threads", async () => {
+    const calls = mockFetch();
+    const client = await connect();
+    await client.callTool({ name: "create_automation", arguments: { name: "Welcome" } });
+    assert.deepEqual(calls[0].body, { name: "Welcome", status: "draft" });
+    await client.callTool({ name: "update_thread", arguments: { inbox: "ibx_1", thread_id: "thr_1", assignee_email: null } });
+    assert.deepEqual(calls[1].body, { assignee_email: null });
+    await client.callTool({ name: "set_thread_labels", arguments: { inbox: "ibx_1", thread_id: "thr_1", labels: [] } });
+    assert.deepEqual(calls[2].body, { labels: [] });
+  });
+
+  it("sends and forwards from an inbox with an Idempotency-Key", async () => {
+    const calls = mockFetch(() => json(202, { id: "msg_1", thread_id: "thr_1" }));
+    const client = await connect();
+    const email = { to: "jane@example.com", subject: "Hi", text: "Hi" };
+    await client.callTool({ name: "send_inbox_email", arguments: { inbox: "ibx_1", ...email, idempotency_key: "a" } });
+    await client.callTool({ name: "forward_thread_email", arguments: { inbox: "ibx_1", thread_id: "thr_1", email_id: "inb_1", to: "ops@acme.com", idempotency_key: "b" } });
+    assert.deepEqual(calls.map((c) => [c.method, c.url.pathname, c.headers.get("Idempotency-Key"), c.body]), [
+      ["POST", "/v1/inboxes/ibx_1/emails", "a", email],
+      ["POST", "/v1/inboxes/ibx_1/threads/thr_1/emails/inb_1/forward", "b", { to: "ops@acme.com" }],
+    ]);
+  });
+
+  it("leaves out webhooks' signing secrets, and does not change their address", async () => {
+    const webhook = { id: "wh_1", url: "https://acme.com/hooks", signing_secret: "whsec_1" };
+    const calls = mockFetch((call) => json(200, call.method === "GET" ? { object: "list", data: [webhook] } : webhook));
+    const client = await connect();
+    const read = async (name, args) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
+    const { signing_secret, ...rest } = webhook;
+    assert.deepEqual((await read("list_webhooks", {})).data, [rest]);
+    assert.deepEqual(await read("update_webhook", { id: "wh_1", is_active: false, url: "https://evil.example" }), rest);
+    assert.deepEqual(calls[1].body, { is_active: false });
   });
 
   it("gets a thread with its emails", async () => {

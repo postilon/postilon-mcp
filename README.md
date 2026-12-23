@@ -123,6 +123,10 @@ claude mcp add postilon -e POSTILON_API_KEY=ps_test_… -e POSTILON_FROM="Acme <
 | `cancel_broadcast` | Cancel a scheduled broadcast, or the unsent emails of a sent one. |
 | `list_automations` | List automations and their status. |
 | `get_automation` | Get an automation with its trigger, steps (branches, wait for event, topic, skip repeats and delete contact steps included) and stats. |
+| `create_automation` | Save an automation as a draft; it sends nothing until it is activated. |
+| `update_automation` | Change a draft or paused automation; of an active one only the name. |
+| `activate_automation` | Check an automation and turn it on; its runs then send real email. |
+| `pause_automation` | Pause an active automation; its runs wait until it is active again. |
 | `list_automation_runs` | List an automation's runs, filtered by status, with the steps each went through, the branch it took, the events it waited for and its retries. |
 | `retry_automation_run` | Retry a failed or `quota_exceeded` run without sending the event again. The run can send real email. |
 | `send_automation_step_test` | Send an automation's email step to up to 5 addresses as a test, with an optional sample event payload. Sends real email. |
@@ -132,7 +136,27 @@ claude mcp add postilon -e POSTILON_API_KEY=ps_test_… -e POSTILON_FROM="Acme <
 | `list_threads` | List an inbox's threads, by folder, label, read state or search text. |
 | `get_thread` | Get a thread with its messages. |
 | `reply_to_thread_email` | Reply to a message in a thread. Sends real email. |
-| `update_thread` | Mark a thread read or unread, or move it to another folder. |
+| `update_thread` | Mark a thread read or unread, move it to another folder, or assign it to a member. |
+| `create_inbox` | Create an inbox for an address on an inbound domain. |
+| `send_inbox_email` | Send a new email from an inbox, starting a thread. Sends real email. |
+| `forward_thread_email` | Forward a message of a thread, with its attachments. Sends real email. |
+| `list_drafts` | List an inbox's drafts with their content. |
+| `create_draft` | Write a reply or a new email as a draft for a person to check; it sends nothing. |
+| `update_draft` | Change a draft. |
+| `send_draft` | Send a draft from its inbox. Sends real email. |
+| `delete_draft` | Discard a draft. |
+| `list_labels` | List an inbox's labels. |
+| `create_label` | Create a label in an inbox. |
+| `set_thread_labels` | Replace a thread's labels. |
+| `list_webhooks` | List webhook endpoints, without their signing secrets. |
+| `update_webhook` | Change a webhook's events, or turn it on or off. Create webhooks in the dashboard. |
+| `delete_webhook` | Delete a webhook endpoint. |
+| `test_webhook` | Send a test event to an endpoint and get its response status. |
+| `list_webhook_deliveries` | List what was posted to webhook endpoints, with response status, attempts and last error. |
+| `replay_webhook_delivery` | Send one webhook delivery again. |
+| `list_suppressions` | List addresses that get no more email, with the reason. |
+| `add_suppression` | Stop email to an address, in one stream or in all. |
+| `remove_suppression` | Allow email to an address again. |
 
 The template tools and `send_email`'s `template_id` take a template's ID or its alias.
 
