@@ -106,6 +106,9 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
     );
   const noFrom = "No sender: pass `from`. A server on your own computer can also have a default, POSTILON_FROM in its environment.";
 
+  // Every tool states all three hints, as ChatGPT's directory requires. A tool that can send email counts
+  // as destructive: what it sends cannot be taken back.
+
   // Emails
 
   server.registerTool(
@@ -148,7 +151,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         stream,
         idempotency_key: idempotencyKey,
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     ({ idempotency_key, ...params }) => {
       const sender = params.from ?? options.defaultFrom;
@@ -221,7 +224,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         throttle,
         stream,
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     ({ emails, ...params }) => {
       if (!emails) {
@@ -258,7 +261,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         html: z.string().optional(),
         text: z.string().optional(),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
     (params) => call(() => client.emails.check(params)),
   );
@@ -284,7 +287,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "Get email",
       description: "Get one sent email with its status and events (sent, delivered, opened, bounced, …).",
       inputSchema: { id: id("msg_", "email") },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ id }) => call(() => client.emails.get(id)),
   );
@@ -307,7 +310,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         tz: z.string().optional().describe("IANA time zone for from and to, default UTC."),
         ...page,
       },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ limit = 20, ...params }) => call(() => client.emails.list({ limit, ...params })),
   );
@@ -347,7 +350,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "List domains",
       description: "List the workspace's sending domains with their verification status.",
       inputSchema: { ...page },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ limit = 20, offset }) => call(() => client.domains.list({ limit, offset })),
   );
@@ -358,7 +361,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "Get domain",
       description: "Get one domain with the DNS records it needs and whether each was found.",
       inputSchema: { id: id("dom_", "domain") },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ id }) => call(() => client.domains.get(id)),
   );
@@ -374,7 +377,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         id: id("dom_", "domain"),
         days: z.union([z.literal(7), z.literal(30), z.literal(90)]).optional().describe("Default 30."),
       },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ id, days }) => call(() => client.domains.getDmarcReport(id, { days })),
   );
@@ -430,7 +433,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "List inbound email",
       description: "List email received on the workspace's inbound domains, newest first.",
       inputSchema: { q: z.string().optional().describe("Search the subject, sender and recipient."), ...page },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ limit = 20, ...params }) => call(() => client.inbound.list({ limit, ...params })),
   );
@@ -441,7 +444,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "Get inbound email",
       description: "Get one received email with its headers, content, attachments list and SPF/DKIM/DMARC results.",
       inputSchema: { id: id("inb_", "inbound email") },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ id }) => call(() => client.inbound.get(id)),
   );
@@ -485,7 +488,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "List templates",
       description: "List stored email templates, with their folder, status (draft or published) and has_unpublished_versions.",
       inputSchema: { folder: z.string().optional().describe("Only the templates in this folder."), ...page },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ limit = 20, ...params }) => call(() => client.templates.list({ limit, ...params })),
   );
@@ -499,7 +502,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         "version last published. status is draft until first published, and has_unpublished_versions says whether the " +
         "draft differs from the published version.",
       inputSchema: { id: templateId },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ id }) => call(() => client.templates.get(id)),
   );
@@ -575,7 +578,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         "Get a domain's tracking subdomain (such as links.acme.com) with its status and the CNAME record it needs. " +
         "hostname is null when the domain has none; its emails then track opens and clicks on track.postilon.com.",
       inputSchema: { id: id("dom_", "domain") },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ id }) => call(() => client.domains.getTracking(id)),
   );
@@ -617,7 +620,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         tag: z.string().optional().describe("Only emails with this tag: name:value, such as category:receipt, or a name for all its values."),
         template_id: z.string().optional().describe("Only emails sent with this template (tmpl_…)."),
       },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     (params) => call(() => client.analytics.get(params)),
   );
@@ -654,7 +657,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         segment_id: z.string().optional().describe("Only contacts in this segment (seg_…)."),
         ...page,
       },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ limit = 20, ...params }) => call(() => client.contacts.list({ limit, ...params })),
   );
@@ -665,7 +668,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "Get contact",
       description: "Get one contact with their names, properties and whether they unsubscribed.",
       inputSchema: { contact },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ contact }) => call(() => client.contacts.get(contact)),
   );
@@ -722,7 +725,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         "marketing email (topic_id null) or a topic, what made the change (source, source_id) and, when it was given, " +
         "how they agreed.",
       inputSchema: { contact, ...page },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ contact, limit = 20, offset }) => call(() => client.contacts.listConsents(contact, { limit, offset })),
   );
@@ -766,7 +769,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "List segments",
       description: "List the Audience's segments with how many contacts each has. Broadcasts are sent to a segment.",
       inputSchema: {},
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     () => call(() => client.segments.list()),
   );
@@ -806,7 +809,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         "List the topics contacts can subscribe to on their preference page, with each one's default subscription " +
         "and visibility. A broadcast with a topic_id goes only to contacts subscribed to it.",
       inputSchema: {},
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     () => call(() => client.topics.list()),
   );
@@ -819,7 +822,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         "List signup forms (public pages that add people to the Audience), with each one's page (url), fields, " +
         "segments, topics, and how many signed up (signups) or still have to confirm (pending).",
       inputSchema: {},
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     () => call(() => client.forms.list()),
   );
@@ -830,7 +833,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "List form submissions",
       description: "List a form's signups, newest first, with what each person filled in and whether they confirmed.",
       inputSchema: { id: id("frm_", "form"), status: z.enum(["pending", "confirmed"]).optional(), ...page },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ id, limit = 20, ...params }) => call(() => client.forms.listSubmissions(id, { limit, ...params })),
   );
@@ -843,7 +846,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         "Get the workspace's Audience and broadcast usage against its plan: contacts, segments, broadcast and " +
         "automation emails this month, whether a card is on file and whether broadcasts can be sent at all.",
       inputSchema: {},
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     () => call(() => client.marketing.usage()),
   );
@@ -868,7 +871,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "List broadcasts",
       description: "List broadcasts (marketing emails to a segment), newest first, with their status. Content is left out.",
       inputSchema: { ...page },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ limit = 20, offset }) => call(() => client.broadcasts.list({ limit, offset })),
   );
@@ -881,7 +884,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         "Get one broadcast with its content, status and, once sent, its stats. A scheduled broadcast that went back " +
         "to draft unsent has a status_reason: card_required, contacts_over_limit or marketing_limit_reached.",
       inputSchema: { id: id("bc_", "broadcast") },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ id }) => call(() => client.broadcasts.get(id)),
   );
@@ -921,7 +924,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         id: id("bc_", "broadcast"),
         scheduled_at: z.string().optional().describe("An RFC 3339 time, or a phrase such as \"in 1 hour\", up to 30 days ahead; left out, it is sent now."),
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     ({ id, ...params }) => call(() => client.broadcasts.send(id, params)),
   );
@@ -937,7 +940,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         id: id("bc_", "broadcast"),
         to: z.array(z.string()).min(1).max(5).describe("1 to 5 addresses."),
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     ({ id, ...params }) => call(() => client.broadcasts.test(id, params)),
   );
@@ -965,7 +968,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "List automations",
       description: "List automations (emails sent to a contact after an event, segment or property trigger) with their status.",
       inputSchema: { status: z.enum(["draft", "active", "paused"]).optional(), ...page },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ limit = 20, ...params }) => call(() => client.automations.list({ limit, ...params })),
   );
@@ -989,7 +992,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         "contact.<field>, email.opened and email.clicked (true when the contact opened, or clicked in, an email of the " +
         "run), and after a wait_for_event step wait_events.<event_name>[.<field>].",
       inputSchema: { id: id("aut_", "automation") },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ id }) => call(() => client.automations.get(id)),
   );
@@ -1051,7 +1054,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         "Check an automation and turn it on: from then on its trigger starts runs that send real email to contacts. " +
         "Needs a ps_live_ key. Show the user its steps and confirm with them first.",
       inputSchema: { id: id("aut_", "automation") },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     },
     ({ id }) => call(() => client.automations.activate(id)),
   );
@@ -1084,7 +1087,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         status: z.array(z.enum(runStatuses)).optional().describe("Only runs with one of these statuses."),
         ...page,
       },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ id, limit = 20, ...params }) => call(() => client.automations.listRuns(id, { limit, ...params })),
   );
@@ -1100,7 +1103,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         "marketing_limit_reached while what held it is there). Returns the run that goes on. The run can send real " +
         "email to the contact, and change or delete the contact; it needs a ps_live_ key. Confirm with the user first.",
       inputSchema: { id: id("aut_", "automation"), run_id: id("run_", "run") },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     ({ id, run_id }) => call(() => client.automations.retryRun(id, run_id)),
   );
@@ -1119,7 +1122,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         to: z.array(z.string()).min(1).max(5).describe("1 to 5 addresses."),
         payload: z.record(z.string(), z.unknown()).optional().describe("A sample event for the {{ event.<field> }} placeholders."),
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     ({ id, step_key, ...params }) => call(() => client.automations.testStep(id, step_key, params)),
   );
@@ -1142,7 +1145,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
           .optional()
           .describe("For 24 hours, the same key for the same event and contact starts no more runs."),
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     ({ idempotency_key, email, contact_id, ...params }) => {
       if (!email === !contact_id) return fail("Name the contact with either email or contact_id.");
@@ -1157,7 +1160,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "List events",
       description: "List the workspace's custom event names with their schema and how many were received in the last 30 days.",
       inputSchema: {},
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     () => call(() => client.events.list()),
   );
@@ -1173,7 +1176,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "List inboxes",
       description: "List the workspace's inboxes (addresses on inbound domains that receive and reply to email) with unread counts.",
       inputSchema: {},
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     () => call(() => client.inboxes.list()),
   );
@@ -1195,7 +1198,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         q: z.string().optional().describe("Search text."),
         ...page,
       },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ inbox, limit = 20, ...params }) => call(() => client.inboxes.listThreads(inbox, { limit, ...params })),
   );
@@ -1207,7 +1210,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       description:
         "Get a thread with its messages, oldest first, and their content. Received ones have inb_ IDs, sent ones msg_.",
       inputSchema: { inbox, thread_id: threadId },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ inbox, thread_id }) =>
       call(async () => {
@@ -1238,7 +1241,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         reply_all: z.boolean().optional().describe("Also copy the message's other recipients."),
         idempotency_key: idempotencyKey,
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     ({ inbox, thread_id, email_id, idempotency_key, ...params }) =>
       call(() => client.inboxes.reply(inbox, thread_id, email_id, params, { idempotencyKey: idempotency_key })),
@@ -1304,7 +1307,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         text: z.string().optional(),
         idempotency_key: idempotencyKey,
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     ({ inbox, idempotency_key, ...params }) => call(() => client.inboxes.send(inbox, params, { idempotencyKey: idempotency_key })),
   );
@@ -1328,7 +1331,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         text: z.string().optional(),
         idempotency_key: idempotencyKey,
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     ({ inbox, thread_id, email_id, idempotency_key, ...params }) =>
       call(() => client.inboxes.forward(inbox, thread_id, email_id, params, { idempotencyKey: idempotency_key })),
@@ -1340,7 +1343,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "List drafts",
       description: "List an inbox's drafts with their content, last changed first.",
       inputSchema: { inbox, thread_id: threadId.optional().describe("Only drafts that answer messages of this thread."), ...page },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ inbox, limit = 20, ...params }) => call(() => client.inboxes.listDrafts(inbox, { limit, ...params })),
   );
@@ -1383,7 +1386,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
         "Send a draft from its inbox and delete it. This sends real email and needs a ps_live_ key. Show the user the " +
         "draft and confirm with them first.",
       inputSchema: { inbox, draft_id: draftId },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     },
     ({ inbox, draft_id }) => call(() => client.inboxes.sendDraft(inbox, draft_id)),
   );
@@ -1405,7 +1408,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "List labels",
       description: "List an inbox's labels.",
       inputSchema: { inbox },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ inbox }) => call(() => client.inboxes.listLabels(inbox)),
   );
@@ -1450,7 +1453,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "List webhooks",
       description: "List webhook endpoints with their events, whether they are active and why Postilon turned one off. Signing secrets are left out; the dashboard shows them.",
       inputSchema: { ...page },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ limit = 20, ...params }) =>
       call(async () => {
@@ -1504,7 +1507,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "List webhook deliveries",
       description: "List what was posted to webhook endpoints, newest first, with the payload, response status, attempts and last error.",
       inputSchema: { webhook_id: webhookId.optional(), ...page },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ limit = 20, ...params }) => call(() => client.webhooks.listDeliveries({ limit, ...params })),
   );
@@ -1526,7 +1529,7 @@ export function createServer(client: Postilon, options: ServerOptions = {}): Mcp
       title: "List suppressions",
       description: "List addresses that get no more email, with the reason: hard_bounce, complaint, unsubscribe or manual.",
       inputSchema: { ...page },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ limit = 20, ...params }) => call(() => client.suppressions.list({ limit, ...params })),
   );
